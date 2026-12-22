@@ -45,8 +45,10 @@ const RECOIL_SCALE := 0.20
 const SPREAD_SCALE := 0.5
 const PSG1_MASS := 8.0
 const PSG1_CARRY_MASS := 3.0
-const GRIP_STRENGTH := 50.0
+const GRIP_STRENGTH := 42.0
 const GRIP_DAMPING := 20.0
+const GRIP_ROT_DAMPING := 14.0
+const MOD_VERSION := "0.1.1"
 
 ## 枪机 / 拉机柄后拉行程（武器根节点局部系 -Y 方向，米；对应 anim_slide_manager 的 blend_position 0→1）
 const BOLT_TRAVEL := 0.09
@@ -115,7 +117,7 @@ func _ready() -> void:
 		return
 	_load_reticle()
 	_register_items()
-	print("[SpPsg1] HK PSG-1 models loaded (gun surfaces=%d, bolt=%s, mag=%s, reticle=%s)" % [
+	print("[SpPsg1] v%s HK PSG-1 models loaded (gun surfaces=%d, bolt=%s, mag=%s, reticle=%s)" % [MOD_VERSION, 
 		_gun_mesh.get_surface_count(), str(_bolt_mesh != null), str(_mag_mesh != null), str(_reticle_tex != null)])
 	set_process(true)
 	var tree := get_tree()
@@ -283,6 +285,7 @@ func _register_weapon(d: Dictionary) -> void:
 	inst.set("carry_mass", PSG1_CARRY_MASS)
 	inst.set("grip_strength", GRIP_STRENGTH)
 	inst.set("grip_damping", GRIP_DAMPING)
+	inst.set("grip_rotational_damping", GRIP_ROT_DAMPING)
 	var vm = inst.get("valid_magazine_ids")
 	if vm is Array:
 		(vm as Array).clear()
@@ -660,7 +663,13 @@ func _poll_buy_menu() -> void:
 	if gm != _gm:
 		_gm = gm
 		_seen_bandit.clear()
-	_poll_host_roll_800(gm)
+	var kind := _gm_kind()
+	if kind == "gamemode_arena":
+		_poll_host_roll_arena(gm)
+	elif kind == "gamemode_tdm" or kind == "gamemode_practice":
+		_poll_host_roll_free(gm)
+	else:
+		_poll_host_roll_800(gm)
 
 
 func _reset_buy_menu_state() -> void:
@@ -742,6 +751,133 @@ func _poll_host_roll_800(gm) -> void:
 	_net.call("send", -1, self, "RPC_sp_psg1_800_state", [3, psg_lo, PSG1_KIT_NAME, PSG1_KIT_DESC, col])
 	if _local_team_index() == 0:
 		_apply_psg1_card(3, psg_lo, PSG1_KIT_NAME, PSG1_KIT_DESC, col)
+
+
+# ====================================================================================================
+# 免费刷新模式适配：团队死斗 / 人质练习（双阵营）/ 竞技场（全员匪方）
+#   - 每回合开局 initialize_kits 随机生成 4 张 0 元卡并替换 loadouts[slot] 引用 → 这里检测到新引用就掷骰
+#   - 概率与原 800 档一致：每张卡各自 1/3 出「冷枪手」（匪方侧；竞技场全员匪方）
+#   - 竞技场的「机枪手(PKM)」也由这里统一掷骰（1/3），命中后回调 SpPkm.sp_arena_apply_slot 生成并广播
+# ====================================================================================================
+func _gm_kind() -> String:
+	var gm = _cur_gm()
+	if gm == null or gm.get_script() == null:
+		return ""
+	return String((gm.get_script() as Script).resource_path).get_file().get_basename()
+
+
+func _listing_slot(slot: int):
+	var gm = _cur_gm()
+	if gm == null:
+		return null
+	var l = gm.get("kit_listing_" + str(slot + 1))
+	if l == null or not is_instance_valid(l):
+		return null
+	return l
+
+
+func _apply_psg1_listing(slot: int, loadout: Dictionary, kit_name: String, kit_desc: String, kit_color: Color) -> void:
+	var l = _listing_slot(slot)
+	if l == null:
+		return
+	l.call("load_kit", loadout, kit_name, kit_desc, kit_color)
+
+
+func _free_side_local(side: int) -> bool:
+	return side < 0 or _local_team_index() == side
+
+
+func RPC_sp_psg1_free_state(remote_id: int, slot: int, loadout: Dictionary, kit_name: String, kit_desc: String, kit_color: Color, side: int) -> void:
+	var net := _net
+	if net == null or not is_instance_valid(net):
+		net = get_node_or_null("/root/Network")
+	if net == null:
+		return
+	if not bool(net.call("is_member_host", remote_id)):
+		return
+	if not _free_side_local(side):
+		return
+	_apply_psg1_listing(slot, loadout, kit_name, kit_desc, kit_color)
+
+
+func _free_host_ready(gm):
+	var los = gm.get("loadouts")
+	if los == null or not (los is Dictionary):
+		return null
+	if _net == null or not is_instance_valid(_net):
+		_net = get_node_or_null("/root/Network")
+	if _net == null or not bool(_net.get("is_host")):
+		return null
+	return los
+
+
+# 团队死斗 / 人质练习：匪方侧每张卡 1/3 概率变成「冷枪手」（警方侧由 SpPkm 掷「机枪手」）
+func _poll_host_roll_free(gm) -> void:
+	var los = _free_host_ready(gm)
+	if los == null:
+		return
+	for s in 4:
+		var pair = (los as Dictionary).get(s)
+		if not (pair is Array) or (pair as Array).size() < 2:
+			continue
+		var ban = (pair as Array)[0]
+		if not (ban is Dictionary):
+			continue
+		if _seen_bandit.has(s) and is_same(_seen_bandit[s], ban):
+			continue
+		_seen_bandit[s] = ban
+		var b_id := ""
+		if ban.has(0) and ban[0] is Array and (ban[0] as Array).size() > 0:
+			b_id = String((ban[0] as Array)[0])
+		if b_id == "" or b_id == PSG1_ID or b_id == "svds_1p78":
+			continue
+		if randf() >= PSG1_800_CHANCE:
+			continue
+		var psg_lo := _build_bandit_psg1_loadout(ban)
+		(pair as Array)[0] = psg_lo
+		(los as Dictionary)[s] = pair
+		_seen_bandit[s] = psg_lo
+		var col := _listing_color(_listing_slot(s))
+		_net.call("send", -1, self, "RPC_sp_psg1_free_state", [s, psg_lo, PSG1_KIT_NAME, PSG1_KIT_DESC, col, 0])
+		if _free_side_local(0):
+			_apply_psg1_listing(s, psg_lo, PSG1_KIT_NAME, PSG1_KIT_DESC, col)
+
+
+# 竞技场（全员匪方、卡免费、4 张卡每回合随机）：每张卡 1/3「冷枪手」/ 1/3「机枪手(PKM)」/ 1/3 保持原样
+func _poll_host_roll_arena(gm) -> void:
+	var los = _free_host_ready(gm)
+	if los == null:
+		return
+	var pkm_node = get_node_or_null("/root/SpPkm")
+	for s in 4:
+		var pair = (los as Dictionary).get(s)
+		if not (pair is Array) or (pair as Array).size() < 2:
+			continue
+		var lo = (pair as Array)[0]
+		if not (lo is Dictionary):
+			continue
+		if _seen_bandit.has(s) and is_same(_seen_bandit[s], lo):
+			continue
+		_seen_bandit[s] = lo
+		var p_id := ""
+		if lo.has(0) and lo[0] is Array and (lo[0] as Array).size() > 0:
+			p_id = String((lo[0] as Array)[0])
+		if p_id == "" or p_id == PSG1_ID or p_id == "svds_1p78":
+			continue
+		var r := randf()
+		if r < PSG1_800_CHANCE:
+			var psg_lo := _build_bandit_psg1_loadout(lo)
+			(pair as Array)[0] = psg_lo
+			(pair as Array)[1] = psg_lo
+			(los as Dictionary)[s] = pair
+			_seen_bandit[s] = psg_lo
+			var col := _listing_color(_listing_slot(s))
+			_net.call("send", -1, self, "RPC_sp_psg1_free_state", [s, psg_lo, PSG1_KIT_NAME, PSG1_KIT_DESC, col, 0])
+			if _free_side_local(0):
+				_apply_psg1_listing(s, psg_lo, PSG1_KIT_NAME, PSG1_KIT_DESC, col)
+		elif r < 2.0 * PSG1_800_CHANCE and pkm_node != null and pkm_node.has_method("sp_arena_apply_slot"):
+			pkm_node.call("sp_arena_apply_slot", gm, s, pair, lo)
+			_seen_bandit[s] = (pair as Array)[0]
 
 
 func _apply_psg1_card(slot: int, loadout: Dictionary, kit_name: String, kit_desc: String, kit_color: Color) -> void:

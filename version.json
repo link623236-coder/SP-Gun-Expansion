@@ -1,0 +1,6 @@
+{
+ "version": "0.1.1",
+ "asset_url": "https://github.com/link623236-coder/SP-Gun-Expansion/releases/download/v0.1.1/SPGunExpansion_AllInOne_v0.1.1.zip",
+ "drag_url": "https://github.com/link623236-coder/SP-Gun-Expansion/releases/download/v0.1.1/SPGunExpansion_DragEdition_v0.1.1.zip",
+ "notes": "v0.1.1: TDM/Arena/Practice purchase refresh, hold-jitter fix, versioned overwrite upgrade, GitHub hot-update"
+}

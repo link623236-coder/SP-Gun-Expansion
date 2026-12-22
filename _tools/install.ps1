@@ -3,11 +3,48 @@
 
 $root    = Split-Path -Parent $PSScriptRoot
 $payload = Join-Path $root 'payload'
-$hint    = if ($args.Count -ge 1) { [string]$args[0] } else { $null }
+$hint    = $null
+foreach ($a in $args) { $s0 = [string]$a; if ($s0 -and -not $s0.StartsWith('-')) { $hint = $s0; break } }
 
 Write-Host ''
-Write-Host '========= HK PSG-1 + SVD 1P78 + PKM 整合模组 · 一键安装 =========' -ForegroundColor White
+Write-Host "========= HK PSG-1 + SVD 1P78 + PKM 整合模组 v$($script:ModVersion) · 一键安装 =========" -ForegroundColor White
 Write-Host ''
+
+# 0. GitHub 热更新检测（可用 -SkipUpdateCheck 跳过）：读取仓库 version.json，若线上版本更新则自动下载并替换本地安装文件
+if (-not ($args -contains '-SkipUpdateCheck')) {
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        $wcU = New-Object System.Net.WebClient
+        $wcU.Encoding = [System.Text.Encoding]::UTF8
+        $wcU.Headers.Add('User-Agent', 'SP-Gun-Extension-Installer')
+        $verUrl = 'https://raw.githubusercontent.com/link623236-coder/SP-Gun-Expansion/main/version.json'
+        $uj = $wcU.DownloadString($verUrl) | ConvertFrom-Json
+        $latest = [string]$uj.version
+        $hasNewer = $false
+        if ($latest -ne '' -and $latest -ne $script:ModVersion) {
+            $va = @($script:ModVersion.Split('.')); $vb = @($latest.Split('.'))
+            for ($i = 0; $i -lt [Math]::Max($va.Count, $vb.Count); $i++) {
+                $x = if ($i -lt $va.Count) { [int]$va[$i] } else { 0 }
+                $y = if ($i -lt $vb.Count) { [int]$vb[$i] } else { 0 }
+                if ($y -gt $x) { $hasNewer = $true; break }
+                if ($y -lt $x) { break }
+            }
+        }
+        if ($hasNewer -and [string]$uj.asset_url -ne '') {
+            Write-Step "GitHub 检测到新版本 v$latest（当前 v$($script:ModVersion)），正在自动热更新安装文件 ..."
+            $uzip = Join-Path $env:TEMP ("SPGunExpansion_v" + $latest + ".zip")
+            $wcU.DownloadFile([string]$uj.asset_url, $uzip)
+            Expand-Archive -LiteralPath $uzip -DestinationPath $root -Force
+            try { [System.IO.File]::Delete($uzip) } catch { }
+            Write-Ok "安装文件已热更新到 v$latest，正在用新版本继续安装 ..."
+            $fwd = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath)
+            if ($hint) { $fwd += $hint }
+            $fwd += '-SkipUpdateCheck'
+            & powershell @fwd
+            exit $LASTEXITCODE
+        }
+    } catch { }
+}
 
 # 1. 校验安装包内的 payload 文件
 Write-Step '校验安装包文件 ...'
@@ -44,12 +81,26 @@ try {
     exit 1
 }
 
-# 3. 已安装则直接结束
+# 3. 版本检测 + 已安装判断：读取已安装模组的版本标记（mods/sp_gun_ext/version.txt，v0.1.1 起随包写入 pck）
+$installedVer = ''
+$ve = Find-Entry $info $script:VersionEntry
+if ($ve -ne $null) {
+    try { $installedVer = ([System.Text.Encoding]::UTF8.GetString((Get-EntryBytes $dstPck $info $ve))).Trim() } catch { $installedVer = '' }
+}
 if (Test-ModInstalled $dstPck $info) {
-    Write-Ok '游戏里已经是整合模组版本（文件校验一致），无需重复安装。'
+    Write-Ok "游戏里已经是当前安装包版本 v$($script:ModVersion)（文件校验一致），无需重复安装。"
     Write-Host ''
     Write-Host '完成：无需改动。' -ForegroundColor Green
     exit 0
+}
+if (Test-HasModEntries $info) {
+    if ($installedVer -ne '') {
+        Write-Step "检测到已安装模组 v$installedVer，当前安装包 v$($script:ModVersion)：覆盖安装 / 升级 ..."
+    } else {
+        Write-Step '检测到已安装旧版模组（无版本标记，v0.1.0 及更早），当前安装包 v' + $script:ModVersion + '：覆盖安装 / 升级 ...'
+    }
+} else {
+    Write-Ok "当前安装包版本：v$($script:ModVersion)"
 }
 
 # 4. 基础环境检查：只要是完整的 Standard Procedures pck 即可（原版 vanilla 与 SPMod 均支持）

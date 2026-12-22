@@ -40,6 +40,9 @@ const RETICLE_TIP_U := 0.5
 const RETICLE_TIP_V := 0.5
 # SVD recoil reduction (weapon.recoil is the per-shot recoil strength; original 11.0) - scoped variant only
 const RECOIL_SCALE := 0.30
+const GRIP_STRENGTH_FIX := 42.0   # 42×1.2=50.4 → 每物理帧只走 0.84（严格收敛；50×1.2=60 正好 1.0 临界，开火后枪身来回弹=抖枪）
+const GRIP_ROT_DAMP := 14.0        # 武器角速度阻尼：开火冲量后的摆动快速衰减
+const MOD_VERSION := "0.1.1"
 
 # ---- new scoped SVD item (registered at runtime as a packed copy of weapon_svds.tscn) ----
 const SCOPED_ID := "svds_1p78"
@@ -92,7 +95,7 @@ func _ready() -> void:
 		return
 	_load_scope_rig_templates()
 	_register_scoped_item()
-	print("[SpSvd1p78] 1P78-1 models loaded")
+	print("[SpSvd1p78] v%s 1P78-1 models loaded" % MOD_VERSION)
 	set_process(true)
 	var tree := get_tree()
 	if tree:
@@ -285,6 +288,11 @@ func _try_attach(weapon: Node) -> void:
 		var base_spread := float(weapon.get("bullet_spread"))
 		weapon.set_meta("sp_1p78_orig_spread", base_spread)
 		weapon.set("bullet_spread", base_spread * 0.5)
+	# 持握稳定（抖枪修复）：grip 降到 42 并加角阻尼
+	if weapon.get("grip_strength") != null:
+		weapon.set_meta("sp_1p78_orig_grip", float(weapon.get("grip_strength")))
+		weapon.set("grip_strength", GRIP_STRENGTH_FIX)
+	weapon.set("grip_rotational_damping", GRIP_ROT_DAMP)
 	var holder := Node3D.new()
 	holder.name = "Sp1p78Attach"
 	# uniform scale about PIVOT: point w -> ASSEMBLY_SCALE * w + (1 - ASSEMBLY_SCALE) * PIVOT
@@ -807,14 +815,32 @@ func _local_team() -> int:
 	var t = _gm.call("get_player_stat", int(sid), "team")
 	return int(t) if t != null else -1
 
+func _is_free_mode() -> bool:
+	var k := _gm_kind()
+	return k == "gamemode_tdm" or k == "gamemode_arena" or k == "gamemode_practice"
+
+
+func _gm_kind() -> String:
+	if _gm == null or not is_instance_valid(_gm) or _gm.get_script() == null:
+		return ""
+	return String((_gm.get_script() as Script).resource_path).get_file().get_basename()
+
+
+# 人质模式：仅警方可切 1P78 变体；团队死斗 / 人质练习 / 竞技场：任意阵营（真人）的 SVD 卡片都可切
+func _team_can_toggle() -> bool:
+	var t := _local_team()
+	if _is_free_mode():
+		return t == 1 or t == TEAM_POLICE
+	return t == TEAM_POLICE
+
+
 func _update_variant_ui() -> void:
 	if _ui_layer == null or not is_instance_valid(_ui_layer):
 		return
-	var police := (_local_team() == TEAM_POLICE)
-	# bandit players see the vanilla card only: no arrows / attachments panel for them
-	if _ui_layer.visible != police:
-		_ui_layer.visible = police
-	if not police:
+	var show_ui := _team_can_toggle()
+	if _ui_layer.visible != show_ui:
+		_ui_layer.visible = show_ui
+	if not show_ui:
 		return
 	var l = _listings[_ui_slot] if _ui_slot < _listings.size() else null
 	var enabled := false
@@ -860,7 +886,7 @@ func _refresh_ui_texts() -> void:
 func _on_arrow_pressed(dir: int) -> void:
 	if _ui_slot < 0 or _ui_slot >= _listings.size():
 		return
-	if _local_team() != TEAM_POLICE:
+	if not _team_can_toggle():
 		return
 	var l = _listings[_ui_slot]
 	if l == null or not is_instance_valid(l):
@@ -877,75 +903,109 @@ func _on_arrow_pressed(dir: int) -> void:
 	# always route through the host so the host's loadout table and every peer stay in sync
 	net.call("send", 1, self, "RPC_sp1p78_set_variant", [_ui_slot, want])
 
-func _host_apply_loadout(gm, slot: int, scoped: bool) -> bool:
+func _listing_node(slot: int):
+	if _gm == null or not is_instance_valid(_gm):
+		return null
+	var l = _gm.get("kit_listing_" + str(slot + 1))
+	if l != null and is_instance_valid(l):
+		return l
+	return null
+
+
+func _card_meta(slot: int, scoped: bool) -> Dictionary:
 	var info: Dictionary = _slot_info.get(slot, {})
-	if info.is_empty() or not bool(info.get("is_sniper", false)):
-		return false
-	var los = gm.get("loadouts")
-	if los == null or not (los is Dictionary) or not (los as Dictionary).has(slot):
-		return false
-	var pair = (los as Dictionary)[slot]
-	if not (pair is Array) or (pair as Array).size() < 2:
-		return false
-	var lo: Dictionary = info.get("scoped", {}) if scoped else info.get("normal", {})
-	if lo.is_empty():
-		return false
-	(pair as Array)[1] = lo.duplicate(true)
-	(los as Dictionary)[slot] = pair
-	return true
+	var nm := String(info.get("kit_name", ""))
+	var ds := String(info.get("kit_desc", ""))
+	var col: Color = info.get("color", Color.WHITE)
+	var l = _listing_node(slot)
+	if nm == "" and l != null:
+		nm = String(l.get("loaded_kit_name"))
+		ds = String(l.get("loaded_kit_desc"))
+		var banner = l.get("desc_banner")
+		if banner != null and is_instance_valid(banner):
+			col = (banner as ColorRect).color
+	if scoped:
+		nm = nm + " · 1P78"
+	return {"name": nm, "desc": ds, "color": col}
+
+
+func _apply_variant_card(slot: int, loadout: Dictionary, kit_name: String, kit_desc: String, kit_color: Color) -> void:
+	var l = _listing_node(slot)
+	if l == null:
+		return
+	_skip_sig_once[slot] = true
+	l.call("load_kit", loadout, kit_name, kit_desc, kit_color)
+
 
 func RPC_sp1p78_set_variant(remote_id: int, slot: int, scoped: bool) -> void:
-	# host only: a police player asks to switch the sniper slot between standard SVD and the 1P78 scoped variant
-	var net := get_node_or_null("/root/Network")
+	# host only: a player asks to switch an SVD card between standard SVD and the 1P78 scoped variant
+	var net := _net
+	if net == null or not is_instance_valid(net):
+		net = get_node_or_null("/root/Network")
 	if net == null or not bool(net.get("is_host")):
 		return
-	var g := get_node_or_null("/root/Globals")
+	var g := _globals
+	if g == null or not is_instance_valid(g):
+		g = get_node_or_null("/root/Globals")
 	if g == null:
 		return
 	var gm = g.get("gamemode")
-	if gm == null or not is_instance_valid(gm):
+	if gm == null or not is_instance_valid(gm) or gm != _gm:
 		return
-	if int(gm.call("get_player_stat", remote_id, "team")) != TEAM_POLICE:
+	var team := int(gm.call("get_player_stat", remote_id, "team"))
+	if team != TEAM_POLICE and not (_is_free_mode() and team == 1):
 		return
-	if not _host_apply_loadout(gm, slot, scoped):
+	var los = gm.get("loadouts")
+	if los == null or not (los is Dictionary):
 		return
+	var pair = (los as Dictionary).get(slot)
+	if not (pair is Array) or (pair as Array).size() < 2:
+		return
+	var idx: int = team - 1
+	var cur = (pair as Array)[idx]
+	if not (cur is Dictionary):
+		return
+	# 原地改主武器 id（不换 loadout 字典引用）：PSG-1 / PKM 的刷新检测按引用比较，不会把变体切换当成新回合刷新
+	var lo: Dictionary = cur
+	if not lo.has(0) or not (lo[0] is Array) or (lo[0] as Array).size() < 1:
+		return
+	var prim := String((lo[0] as Array)[0])
+	if scoped:
+		if prim != "svds":
+			return
+		(lo[0] as Array)[0] = SCOPED_ID
+	else:
+		if prim != SCOPED_ID:
+			return
+		(lo[0] as Array)[0] = "svds"
+	if _gm_kind() == "gamemode_arena":
+		(pair as Array)[0] = lo
+		(pair as Array)[1] = lo
+	(los as Dictionary)[slot] = pair
 	_slot_scoped[slot] = scoped
-	# apply locally on the host right away (works offline / solo too), then tell all other peers
-	if slot == _ui_slot:
-		_apply_visual_state(slot)
-		_refresh_ui_texts()
-	net.call("send", -1, self, "RPC_sp1p78_variant_state", [slot, scoped])
+	var meta := _card_meta(slot, scoped)
+	if _local_team() == team:
+		_apply_variant_card(slot, lo, String(meta.name), String(meta.desc), meta.color)
+		if slot == _ui_slot:
+			_refresh_ui_texts()
+	net.call("send", -1, self, "RPC_sp1p78_variant_state", [slot, team, scoped, lo, meta.name, meta.desc, meta.color])
 
-func RPC_sp1p78_variant_state(remote_id: int, slot: int, scoped: bool) -> void:
-	var net := get_node_or_null("/root/Network")
+
+func RPC_sp1p78_variant_state(remote_id: int, slot: int, team: int, scoped: bool, loadout: Dictionary, kit_name: String, kit_desc: String, kit_color: Color) -> void:
+	var net := _net
+	if net == null or not is_instance_valid(net):
+		net = get_node_or_null("/root/Network")
 	if net == null:
 		return
 	if remote_id != int(net.get("steam_id")) and not bool(net.call("is_member_host", remote_id)):
 		return
+	if _local_team() != team:
+		return
 	_slot_scoped[slot] = scoped
+	_apply_variant_card(slot, loadout, kit_name, kit_desc, kit_color)
 	if slot == _ui_slot:
-		_apply_visual_state(slot)
 		_refresh_ui_texts()
 
-func _apply_visual_state(slot: int) -> void:
-	if slot < 0 or slot >= _listings.size():
-		return
-	var l = _listings[slot]
-	if l == null or not is_instance_valid(l):
-		return
-	var info: Dictionary = _slot_info.get(slot, {})
-	if info.is_empty() or not bool(info.get("is_sniper", false)):
-		return
-	var scoped := bool(_slot_scoped.get(slot, false))
-	var lo: Dictionary = info.get("scoped", {}) if scoped else info.get("normal", {})
-	if lo.is_empty():
-		return
-	var nm: String = String(info.get("kit_name", ""))
-	var ds: String = String(info.get("kit_desc", ""))
-	if scoped:
-		nm = nm + " · 1P78"
-	_skip_sig_once[slot] = true
-	l.call("load_kit", lo, nm, ds, info.get("color", Color.WHITE))
 
 class ArrowGlyph extends Control:
 	var dir: int = 1

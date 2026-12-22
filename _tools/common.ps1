@@ -46,6 +46,7 @@ $script:AddOrder     = @(
     'assets/textures/item/inventory_icons/icon_svds_1p78_0.png.import',
     'assets/textures/item/inventory_icons/icon_svds_1p78_1.png.import',
     'assets/textures/item/inventory_icons/icon_svds_1p78_2.png.import',
+    'mods/sp_gun_ext/version.txt',
     'mods/sp_pkm/attach.gd',
     'mods/sp_pkm/pkm.glb',
     'mods/sp_pkm/pkm_belt.glb',
@@ -102,7 +103,8 @@ $script:PayloadMd5 = @{
     'assets/textures/item/inventory_icons/icon_svds_1p78_0.png.import' = 'DADCB7CD2E5B2D39A4670AC8ADC6E078'
     'assets/textures/item/inventory_icons/icon_svds_1p78_1.png.import' = '030780A8C5107D695F03EA3866ACBE3F'
     'assets/textures/item/inventory_icons/icon_svds_1p78_2.png.import' = '2A2C7551828DD77CA0FBAAAD0BB6AE8E'
-    'mods/sp_pkm/attach.gd' = 'BDFC3BFAF4B893F10ACCD0A83A006CBA'
+    'mods/sp_gun_ext/version.txt' = '776F5CAC6CD7A8946085001E4F5661CF'
+    'mods/sp_pkm/attach.gd' = 'C11701CED155D1225D6CED6E7301CA4C'
     'mods/sp_pkm/pkm.glb' = '86BDF3A78793783A98414F5FAF67FE64'
     'mods/sp_pkm/pkm_belt.glb' = 'D86DA99905EB8F44849DB4C2FDEC647D'
     'mods/sp_pkm/pkm_cover.glb' = 'FF67E61B3270FB24FE908A7389E212C2'
@@ -115,7 +117,7 @@ $script:PayloadMd5 = @{
     'mods/sp_pkm/snd/pkm_shoot_04.ogg' = '6D24BBCB49164094FE69AA89EDF02A78'
     'mods/sp_pkm/snd/pkm_shoot_05.ogg' = 'E953C351F9A6F49BCBA0D226957DEDAE'
     'mods/sp_pkm/snd/pkm_shoot_06.ogg' = '88E1B5F068A79C91BF98AD345DBA1D2F'
-    'mods/sp_psg1/attach.gd' = 'C60D536FBF22971FF585A4E94C826331'
+    'mods/sp_psg1/attach.gd' = 'A7BB2A7C256E2179E781070DB72A5B91'
     'mods/sp_psg1/psg1_bolt.glb' = '6A9CB03E6F5313CF079107B8F7A3FD0A'
     'mods/sp_psg1/psg1_gun.glb' = 'ED4C097B04ECE203583420F8EAAFB628'
     'mods/sp_psg1/psg1_mag.glb' = '6FC095280519BC9300C94EAC8A9B15E4'
@@ -125,13 +127,15 @@ $script:PayloadMd5 = @{
     'mods/sp_svd_1p78/1p78-1_eyecup.glb' = '5C3448995C3D0C406AD65F6128217352'
     'mods/sp_svd_1p78/1p78-1_reticle.png' = 'AF00B3EEA49F78BCF11FEDD2B3FF39F4'
     'mods/sp_svd_1p78/1p78-1_scope.glb' = '39B166C7008CDF0F585A3175D6C91A31'
-    'mods/sp_svd_1p78/attach.gd' = '13068D8A6B2F1D9EEC735A8C69C30181'
+    'mods/sp_svd_1p78/attach.gd' = 'C8313D7EB30FEDEBFC0AE5D589BF7C03'
 }
 $script:GameExe = 'Standard_Procedures.exe'
 $script:GamePck = 'Standard_Procedures.pck'
 $script:SidecarName = 'Standard_Procedures.pck.sppall_restore.bin'
 $script:SidecarMagic = 'SPALLR01'
 $script:KnownSidecarMagics = @('SPALLR01', 'SPPSG1R1', 'SPPKMR01', 'S1P78R01')
+$script:ModVersion = '0.1.1'
+$script:VersionEntry = 'mods/sp_gun_ext/version.txt'
 
 function Write-Step([string]$msg) { Write-Host "==> $msg" -ForegroundColor Cyan }
 function Write-Ok([string]$msg)   { Write-Host "    [OK] $msg" -ForegroundColor Green }

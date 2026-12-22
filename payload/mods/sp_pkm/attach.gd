@@ -114,6 +114,7 @@ const PKM_800_CHANCE := 1.0 / 3.0
 const PKM_KIT_NAME := "机枪手"
 const PKM_KIT_DESC := "配备 PKM 通用机枪的重火力套装。"
 const PKM_KIT_MAGS := 2
+const MOD_VERSION := "0.1.1"
 
 var _gun_mesh: ArrayMesh = null
 var _cover_mesh: ArrayMesh = null
@@ -148,7 +149,7 @@ func _ready() -> void:
 	if _gun_mesh == null:
 		push_error("[SpPkm] 无法加载 PKM 模型：" + GUN_GLB)
 		return
-	print("[SpPkm] PKM models loaded (gun surfaces=%d, cover=%s, mag=%s, handle=%s, belt=%s)" % [_gun_mesh.get_surface_count(), str(_cover_mesh != null), str(_mag_mesh != null), str(_handle_mesh != null), str(_belt_scene != null)])
+	print("[SpPkm] v%s PKM models loaded (gun surfaces=%d, cover=%s, mag=%s, handle=%s, belt=%s)" % [MOD_VERSION, _gun_mesh.get_surface_count(), str(_cover_mesh != null), str(_mag_mesh != null), str(_handle_mesh != null), str(_belt_scene != null)])
 	_register_muzzle_effect()
 	_register_items()
 	set_process(true)
@@ -921,8 +922,14 @@ func _poll_buy_menu() -> void:
 		_listings.clear()
 		_seen_police.clear()
 		_seen_pair.clear()
-	# 主机：盯着 gamemode.loadouts，800 档警方侧每次被刷新时掷一次骰子
-	_poll_host_roll_800(gm)
+	# 主机：人质模式看 800 档警方侧；团队死斗 / 人质练习看 4 张免费卡的警方侧；竞技场由 SpPsg1 统一掷骰后回调
+	var kind := _gm_kind()
+	if kind == "gamemode_tdm" or kind == "gamemode_practice":
+		_poll_host_roll_free(gm)
+	elif kind == "gamemode_arena":
+		return
+	else:
+		_poll_host_roll_800(gm)
 
 
 func _reset_buy_menu_state() -> void:
@@ -1013,6 +1020,111 @@ func _poll_host_roll_800(gm) -> void:
 	_net.call("send", -1, self, "RPC_sp_pkm_800_state", [3, pkm_lo, PKM_KIT_NAME, PKM_KIT_DESC, col])
 	if _local_team_index() == 1:
 		_apply_pkm_card(3, pkm_lo, PKM_KIT_NAME, PKM_KIT_DESC, col)
+
+
+# ====================================================================================================
+# 免费刷新模式适配：团队死斗 / 人质练习（警方侧每张卡 1/3 →「机枪手」）+ 竞技场回调
+# ====================================================================================================
+func _gm_kind() -> String:
+	if _gm == null or not is_instance_valid(_gm) or _gm.get_script() == null:
+		return ""
+	return String((_gm.get_script() as Script).resource_path).get_file().get_basename()
+
+
+func _listing_slot(slot: int):
+	var gm = _cur_gm()
+	if gm == null:
+		return null
+	var l = gm.get("kit_listing_" + str(slot + 1))
+	if l == null or not is_instance_valid(l):
+		return null
+	return l
+
+
+func _apply_pkm_listing(slot: int, loadout: Dictionary, kit_name: String, kit_desc: String, kit_color: Color) -> void:
+	var l = _listing_slot(slot)
+	if l == null:
+		return
+	l.call("load_kit", loadout, kit_name, kit_desc, kit_color)
+
+
+func _free_side_local(side: int) -> bool:
+	return side < 0 or _local_team_index() == side
+
+
+func RPC_sp_pkm_free_state(remote_id: int, slot: int, loadout: Dictionary, kit_name: String, kit_desc: String, kit_color: Color, side: int) -> void:
+	var net := _net
+	if net == null or not is_instance_valid(net):
+		net = get_node_or_null("/root/Network")
+	if net == null:
+		return
+	if not bool(net.call("is_member_host", remote_id)):
+		return
+	if not _free_side_local(side):
+		return
+	_apply_pkm_listing(slot, loadout, kit_name, kit_desc, kit_color)
+
+
+func _free_host_ready(gm):
+	var los = gm.get("loadouts")
+	if los == null or not (los is Dictionary):
+		return null
+	if _net == null or not is_instance_valid(_net):
+		_net = get_node_or_null("/root/Network")
+	if _net == null or not bool(_net.get("is_host")):
+		return null
+	return los
+
+
+func _poll_host_roll_free(gm) -> void:
+	var los = _free_host_ready(gm)
+	if los == null:
+		return
+	for s in 4:
+		var pair = (los as Dictionary).get(s)
+		if not (pair is Array) or (pair as Array).size() < 2:
+			continue
+		var pol = (pair as Array)[1]
+		if not (pol is Dictionary):
+			continue
+		if _seen_police.has(s) and is_same(_seen_police[s], pol):
+			continue
+		_seen_police[s] = pol
+		var p_id := ""
+		if pol.has(0) and pol[0] is Array and (pol[0] as Array).size() > 0:
+			p_id = String((pol[0] as Array)[0])
+		if p_id == "" or p_id == PKM_ID or p_id == "svds_1p78":
+			continue
+		if randf() >= PKM_800_CHANCE:
+			continue
+		var pkm_lo := _build_police_pkm_loadout(pol)
+		(pair as Array)[1] = pkm_lo
+		(los as Dictionary)[s] = pair
+		_seen_police[s] = pkm_lo
+		var col := _listing_color(_listing_slot(s))
+		_net.call("send", -1, self, "RPC_sp_pkm_free_state", [s, pkm_lo, PKM_KIT_NAME, PKM_KIT_DESC, col, 1])
+		if _free_side_local(1):
+			_apply_pkm_listing(s, pkm_lo, PKM_KIT_NAME, PKM_KIT_DESC, col)
+
+
+# 竞技场（全员匪方）：由 SpPsg1 的空投掷骰命中「机枪手」时调用；side=0（全员匪方）广播
+func sp_arena_apply_slot(gm, slot: int, pair, base_lo: Dictionary) -> void:
+	var pkm_lo := _build_police_pkm_loadout(base_lo)
+	(pair as Array)[0] = pkm_lo
+	(pair as Array)[1] = pkm_lo
+	var los = gm.get("loadouts")
+	if los != null and los is Dictionary:
+		(los as Dictionary)[slot] = pair
+	_seen_police[slot] = pkm_lo
+	var col := _listing_color(_listing_slot(slot))
+	var net := _net
+	if net == null or not is_instance_valid(net):
+		net = get_node_or_null("/root/Network")
+		_net = net
+	if net != null:
+		net.call("send", -1, self, "RPC_sp_pkm_free_state", [slot, pkm_lo, PKM_KIT_NAME, PKM_KIT_DESC, col, 0])
+	if _free_side_local(0):
+		_apply_pkm_listing(slot, pkm_lo, PKM_KIT_NAME, PKM_KIT_DESC, col)
 
 
 func _apply_pkm_card(slot: int, loadout: Dictionary, kit_name: String, kit_desc: String, kit_color: Color) -> void:

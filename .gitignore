@@ -1,2 +1,3 @@
 *.miora
 *.tmp
+__pycache__/
