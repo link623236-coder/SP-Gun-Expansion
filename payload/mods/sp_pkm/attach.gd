@@ -34,9 +34,9 @@ const BASE_WEAPON_SCENE := "res://objects/items/weapons/weapon_bubenka.tscn"
 const BASE_MAG_SCENE := "res://objects/items/magazines/magazine_bubenka.tscn"
 
 const PKM_NAME := "PKM"
-const PKM_DESC := "7.62×54mmR 弹链供弹通用机枪。"
+const PKM_DESC := "发射 7.62×54mmR 弹药的弹链供弹通用机枪。"
 const MAG_NAME := "PKM 弹药"
-const MAG_DESC := "PKM 的弹链盒。"
+const MAG_DESC := "PKM 通用机枪的弹链盒。"
 
 ## 后坐力：RPD 原值 8.0，PKM 更小（用户要求「后坐力改小一点」）
 const RECOIL_SCALE := 0.6
@@ -150,18 +150,57 @@ func _ready() -> void:
 		push_error("[SpPkm] 无法加载 PKM 模型：" + GUN_GLB)
 		return
 	print("[SpPkm] v%s PKM models loaded (gun surfaces=%d, cover=%s, mag=%s, handle=%s, belt=%s)" % [MOD_VERSION, _gun_mesh.get_surface_count(), str(_cover_mesh != null), str(_mag_mesh != null), str(_handle_mesh != null), str(_belt_scene != null)])
+	set_process(false)   # 默认休眠：等 SPMod 回调 / 无 SPMod 时由 _activate() 打开
+	_spmod_setup()
+
+
+# SPMod 回调 true 时启用：注册枪声效果与 pkm / magazine_pkm、开始扫描/挂接购买菜单
+func _activate() -> void:
+	if _mod_active:
+		return
+	_mod_active = true
 	_register_muzzle_effect()
 	_register_items()
 	set_process(true)
 	var tree := get_tree()
 	if tree == null:
 		return
-	tree.node_added.connect(_on_node_added)
+	if not tree.node_added.is_connected(_on_node_added):
+		tree.node_added.connect(_on_node_added)
 	_scan(tree.root)
 	for i in 5:
 		await tree.create_timer(0.5).timeout
-		if is_inside_tree():
-			_scan(tree.root)
+		if not is_inside_tree() or not _mod_active:
+			return
+		_scan(tree.root)
+
+
+# SPMod 回调 false 时休眠：撤销注册与购买菜单状态，恢复成「没有装」的状态
+func _deactivate() -> void:
+	if not _mod_active:
+		return
+	_mod_active = false
+	set_process(false)
+	var tree := get_tree()
+	if tree != null and tree.node_added.is_connected(_on_node_added):
+		tree.node_added.disconnect(_on_node_added)
+	var g := _globals if (_globals != null and is_instance_valid(_globals)) else get_node_or_null("/root/Globals")
+	if g != null:
+		var ol = g.get("object_list")
+		if ol != null and ol is Dictionary:
+			(ol as Dictionary).erase(PKM_ID)
+			(ol as Dictionary).erase(MAG_ID)
+		var el = g.get("effect_list")
+		if el != null and el is Dictionary:
+			(el as Dictionary).erase(PKM_MUZZLE_EFFECT)
+	_reset_buy_menu_state()
+	_gm = null
+	_bm = null
+	_panel = null
+	_listings.clear()
+	_seen_police.clear()
+	_seen_pair.clear()
+	print("[SpPkm] deactivated (dormant)")
 
 
 # ====================================================================================================
@@ -465,6 +504,8 @@ func _register_magazine(d: Dictionary) -> void:
 # 场景补丁：把 pkm / magazine_pkm 的网格换成 PKM 低模，并给枪身加可开合的机匣盖
 # ====================================================================================================
 func _on_node_added(node: Node) -> void:
+	if not _mod_active:
+		return
 	if node is RigidBody3D:
 		_try_patch_root.call_deferred(node)
 
@@ -479,7 +520,7 @@ func _scan(n: Node) -> void:
 
 
 func _try_patch_root(root: Node) -> void:
-	if root == null or not is_instance_valid(root) or not root.is_inside_tree():
+	if root == null or not is_instance_valid(root) or not root.is_inside_tree() or not _mod_active:
 		return
 	if root.has_meta("sp_pkm_patched"):
 		return
@@ -687,6 +728,8 @@ func _update_hold_pose(t: Dictionary, root: Node) -> void:
 
 
 func _process(delta: float) -> void:
+	if not _mod_active:
+		return
 	_update_covers()
 	_poll_buy_menu()
 
@@ -997,7 +1040,8 @@ func _poll_host_roll_800(gm) -> void:
 	if l4 == null:
 		return
 	var cost_v = l4.get("cost")
-	if cost_v == null or int(cost_v) != PKM_800_COST:
+	# 800 档卡在警方切成 1P78 瞄具版 SVD 时价格为 1000，仍视为 800 档
+	if cost_v == null or (int(cost_v) != PKM_800_COST and int(cost_v) != 1000):
 		return
 	_seen_pair[3] = pair
 	if _seen_police.has(3) and is_same(_seen_police[3], pol):
@@ -1076,6 +1120,21 @@ func _free_host_ready(gm):
 	return los
 
 
+## 同一次刷新里其它槽位的警方卡是否已经出现指定模组武器（免费卡每回合 4 张全部换新，用当前 loadouts 判断即可）
+func _other_slot_primary(los, slot: int, side: int, id: String) -> bool:
+	for i in 4:
+		if i == slot:
+			continue
+		var pr = (los as Dictionary).get(i)
+		if not (pr is Array) or (pr as Array).size() <= side:
+			continue
+		var lo = (pr as Array)[side]
+		if lo is Dictionary and (lo as Dictionary).has(0) and (lo as Dictionary)[0] is Array and ((lo as Dictionary)[0] as Array).size() > 0:
+			if String(((lo as Dictionary)[0] as Array)[0]) == id:
+				return true
+	return false
+
+
 func _poll_host_roll_free(gm) -> void:
 	var los = _free_host_ready(gm)
 	if los == null:
@@ -1093,7 +1152,10 @@ func _poll_host_roll_free(gm) -> void:
 		var p_id := ""
 		if pol.has(0) and pol[0] is Array and (pol[0] as Array).size() > 0:
 			p_id = String((pol[0] as Array)[0])
-		if p_id == "" or p_id == PKM_ID or p_id == "svds_1p78":
+		if p_id == "" or p_id == PKM_ID or p_id == "svds_1p78" or p_id == "ks23":
+			continue
+		# v1.7.0：同一次刷新里 PKM 最多占 1 张卡（避免多张 PKM 挤掉原版卡）
+		if _other_slot_primary(los, s, 1, PKM_ID):
 			continue
 		if randf() >= PKM_800_CHANCE:
 			continue
@@ -1134,9 +1196,14 @@ func _apply_pkm_card(slot: int, loadout: Dictionary, kit_name: String, kit_desc:
 	if l == null:
 		return
 	var cost_v = l.get("cost")
-	if cost_v == null or int(cost_v) != PKM_800_COST:
+	if cost_v == null or (int(cost_v) != PKM_800_COST and int(cost_v) != 1000):
 		return
 	l.call("load_kit", loadout, kit_name, kit_desc, kit_color)
+	if cost_v != null and int(cost_v) == 1000:
+		l.set("cost", PKM_800_COST)
+		var pl = l.get_node_or_null("bg/price_banner/price_label")
+		if pl != null and pl is Label:
+			(pl as Label).text = "%sP" % PKM_800_COST
 
 
 func RPC_sp_pkm_800_state(remote_id: int, slot: int, loadout: Dictionary, kit_name: String, kit_desc: String, kit_color: Color) -> void:
@@ -1168,3 +1235,51 @@ func _local_team_index() -> int:
 	if t < 1:
 		return -1
 	return clampi(t - 1, 0, 1)
+
+
+# ====================================================================================================
+# SPMod v0.6.5+ 可选模组联动（api = 1）
+#   · 没有 /root/Globals/SPMod：独立运行，直接启用（与旧版行为一致）。
+#   · 存在 SPMod：注册 mod_id="gun_ext"（版本号读 res://mods/sp_gun_ext/version.txt，独立包兜底读 sp_ks23/version.txt），
+#     默认休眠，等 SPMod 通过回调下发 true/false 再 _activate() / _deactivate()。
+# ====================================================================================================
+const SP_OPTIONAL_ID := "gun_ext"
+const SP_OPTIONAL_API := 1
+var _spmod: Node = null
+var _spmod_active: bool = false
+var _spmod_initialized: bool = false
+var _mod_active: bool = false
+
+func _spmod_setup() -> void:
+	_spmod = get_node_or_null("/root/Globals/SPMod")
+	if _spmod == null or not _spmod.has_method("spmod_register_optional_mod"):
+		# 没有 SPMod，或 SPMod 版本过旧（< v0.6.5，尚无 spmod_register_optional_mod 接口）：保持原本的独立运行行为，直接启用
+		_set_mod_active(true)
+		return
+	var ok: bool = _spmod.call("spmod_register_optional_mod", SP_OPTIONAL_ID, _read_own_version(), SP_OPTIONAL_API, Callable(self, "_on_spmod_active"))
+	if not ok:
+		_set_mod_active(false)
+
+func _on_spmod_active(active: bool) -> void:
+	_set_mod_active(active)
+
+func _set_mod_active(active: bool) -> void:
+	if active == _spmod_active and _spmod_initialized:
+		return
+	_spmod_active = active
+	_spmod_initialized = true
+	if active:
+		_activate()
+	else:
+		_deactivate()
+
+func _read_own_version() -> String:
+	for p in ["res://mods/sp_gun_ext/version.txt", "res://mods/sp_ks23/version.txt"]:
+		if FileAccess.file_exists(p):
+			var f: FileAccess = FileAccess.open(p, FileAccess.READ)
+			if f != null:
+				var line: String = f.get_line().strip_edges()
+				f.close()
+				if line != "":
+					return line
+	return "0.2.0"

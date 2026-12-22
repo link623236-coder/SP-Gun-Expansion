@@ -11,7 +11,7 @@ Write-Host "========= SP枪械扩展 v$($script:ModVersion) · 一键安装 ====
 Write-Host ''
 
 # 0. GitHub 热更新检测（可用 -SkipUpdateCheck 跳过）：依次尝试多个镜像读取仓库 version.json，若线上版本更新则自动下载并替换本地安装文件
-if (-not ($args -contains '-SkipUpdateCheck')) {
+if ($false -and -not ($args -contains '-SkipUpdateCheck')) {
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         $wcU = New-Object System.Net.WebClient
@@ -240,11 +240,13 @@ foreach ($ln in $script:LegacySidecars) {
 }
 
 Write-Host ''
-Write-Host "安装完成！SP枪械扩展 v$($script:ModVersion) 已安装（三把新武器）：" -ForegroundColor Green
+Write-Host "安装完成！SP枪械扩展 v$($script:ModVersion) 已安装（四把新武器）：" -ForegroundColor Green
 Write-Host '  · 游戏目录：' $game
-Write-Host '  · [HK PSG-1] 独立新武器 psg1（枪重 8.0kg、后坐力 2.2、固定 3.5× 镜 + Mil-Dot 分划）—— 匪方 800P 档约 1/3 概率刷成「冷枪手」套装'
-Write-Host '  · [SVD 1P78] 独立新武器 svds_1p78（1P78-1 瞄具，原版 SVD 不动）—— 警方购买界面「狙击手」卡片上方 ◀ ▶ 切换 标准 SVD / 1P78 瞄具版'
-Write-Host '  · [PKM]     独立新武器 pkm + 弹链盒 magazine_pkm（原版 RPD 不动）—— 警方 800P 档约 1/3 概率刷成「机枪手」套装'
+Write-Host '  · [HK PSG-1] 独立新武器 psg1（枪重 8.0kg、后坐力 2.2、固定 3.5× 镜 + Mil-Dot 分划）—— 匪方 800P 档仅 RPD / HK PSG-1 各 1/2（SVD 不再出现在匪方 800）'
+Write-Host '  · [SVD 1P78] 独立新武器 svds_1p78（1P78-1 瞄具，原版 SVD 不动）—— 警方 800P 档的 SVD 卡片上方 ◀ ▶ 切换 标准 SVD（800P）/ 1P78 瞄具版（1000P）'
+Write-Host '  · [PKM]     独立新武器 pkm + 弹链盒 magazine_pkm（原版 RPD 不动）—— 警方 800P 档 = PKM / SVD（可切 1P78）/ Groza 各约 1/3'
+Write-Host '  · [KS-23]   霰弹枪模组 v1.8.0：人质 400P 档约 1/3 出 KS-23（其余保留原版 400P 套装）；免费卡 / 竞技场每次刷新每种模组武器最多 1 张（原版卡必出）；低致命弹仅晕眩不致死；闪光弹正前方 135° 致盲 5s（戴防毒面具 2s）；商店卡片缩小 / 预设面板上移'
 Write-Host '  · 想还原：双击同文件夹里的 一键还原.bat（秒还原到安装 SP枪械扩展 之前的状态）'
+Write-Host '  · [SPMod 联动] 检测到 SPMod v0.6.5+ 时本模组作为可选模组 gun_ext 注册并默认休眠，由房主在人质模式等待室「启用枪械扩展」开关控制；未安装 SPMod 时独立运行（与旧版一致）'
 Write-Host '  · 注意：Steam 验证游戏文件完整性 / 更新或重装 SPMod 后需重新运行本安装'
 exit 0

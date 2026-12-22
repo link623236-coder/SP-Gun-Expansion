@@ -28,7 +28,7 @@ const BASE_WEAPON_SCENE := "res://objects/items/weapons/weapon_svds.tscn"
 const BASE_MAG_SCENE := "res://objects/items/magazines/magazine_svds.tscn"
 
 const PSG1_NAME := "HK PSG-1"
-const PSG1_DESC := "德国 HK 公司研制的半自动精确射手步枪，枪身重 8.0 kg，配备固定 3.5× 光学瞄准镜。"
+const PSG1_DESC := "德国 HK 公司研制的半自动精确射手步枪，空枪重 8.0 kg，配有固定 3.5 倍光学瞄准镜。"
 const MAG_NAME := "PSG-1 弹药"
 const MAG_DESC := "HK PSG-1 的 10 发弹匣。"
 
@@ -87,6 +87,11 @@ const OFFHAND_ROT := Vector3(0.185, 0.268, -0.056)
 ## 原版 800 档匪方奖池为 special_commander(bubenka) / special_sniper(svds)，各 1/2；加入后三套各约 1/3
 const PSG1_800_COST := 800
 const PSG1_800_CHANCE := 1.0 / 3.0
+## v1.5.0：匪方 800 档不再出现 SVD —— 奖池固定为 RPD(bubenka) / HK PSG-1 各 1/2
+const PSG1_800_ROLL_CHANCE := 0.5
+const RPD_ID := "bubenka"
+const RPD_MAG_ID := "magazine_bubenka"
+const RPD_KIT_MAGS := 2
 const PSG1_KIT_NAME := "冷枪手"
 const PSG1_KIT_DESC := "配备 HK PSG-1 精确射手步枪的狙击套装。"
 const PSG1_KIT_MAGS := 3
@@ -116,6 +121,15 @@ func _ready() -> void:
 		push_error("[SpPsg1] 无法加载 PSG-1 模型：" + GUN_GLB)
 		return
 	_load_reticle()
+	set_process(false)   # 默认休眠：等 SPMod 回调 / 无 SPMod 时由 _activate() 打开
+	_spmod_setup()
+
+
+# SPMod 回调 true 时启用：注册 psg1 / magazine_psg1、开始扫描/挂接购买菜单
+func _activate() -> void:
+	if _mod_active:
+		return
+	_mod_active = true
 	_register_items()
 	print("[SpPsg1] v%s HK PSG-1 models loaded (gun surfaces=%d, bolt=%s, mag=%s, reticle=%s)" % [MOD_VERSION, 
 		_gun_mesh.get_surface_count(), str(_bolt_mesh != null), str(_mag_mesh != null), str(_reticle_tex != null)])
@@ -123,12 +137,43 @@ func _ready() -> void:
 	var tree := get_tree()
 	if tree == null:
 		return
-	tree.node_added.connect(_on_node_added)
+	if not tree.node_added.is_connected(_on_node_added):
+		tree.node_added.connect(_on_node_added)
 	_scan(tree.root)
 	for i in 5:
 		await tree.create_timer(0.5).timeout
-		if is_inside_tree():
-			_scan(tree.root)
+		if not is_inside_tree() or not _mod_active:
+			return
+		_scan(tree.root)
+
+
+# SPMod 回调 false 时休眠：撤销注册与购买菜单状态，恢复成「没有装」的状态
+func _deactivate() -> void:
+	if not _mod_active:
+		return
+	_mod_active = false
+	set_process(false)
+	var tree := get_tree()
+	if tree != null and tree.node_added.is_connected(_on_node_added):
+		tree.node_added.disconnect(_on_node_added)
+	var g := _globals if (_globals != null and is_instance_valid(_globals)) else get_node_or_null("/root/Globals")
+	if g != null:
+		var ol = g.get("object_list")
+		if ol != null and ol is Dictionary:
+			(ol as Dictionary).erase(PSG1_ID)
+			(ol as Dictionary).erase(MAG_ID)
+	_reset_buy_menu_state()
+	_gm = null
+	_seen_bandit.clear()
+	_tracked.clear()
+	for rig in _rigs:
+		var sv = rig.get("sv")
+		if sv != null and is_instance_valid(sv):
+			var holder = (sv as Node).get_parent()
+			if holder != null and is_instance_valid(holder):
+				holder.queue_free()
+	_rigs.clear()
+	print("[SpPsg1] deactivated (dormant)")
 
 
 # ====================================================================================================
@@ -341,6 +386,8 @@ func _register_magazine(d: Dictionary) -> void:
 # 场景补丁：psg1 换成 PSG-1 网格 + 瞄准镜 rig；magazine_psg1 换成 PSG-1 弹匣
 # ====================================================================================================
 func _on_node_added(node: Node) -> void:
+	if not _mod_active:
+		return
 	if node is RigidBody3D:
 		_try_patch_root.call_deferred(node)
 
@@ -355,7 +402,7 @@ func _scan(n: Node) -> void:
 
 
 func _try_patch_root(root: Node) -> void:
-	if root == null or not is_instance_valid(root) or not root.is_inside_tree():
+	if root == null or not is_instance_valid(root) or not root.is_inside_tree() or not _mod_active:
 		return
 	if root.has_meta("sp_psg1_patched"):
 		return
@@ -554,6 +601,8 @@ func _attach_scope_view(weapon: Node) -> void:
 
 
 func _process(_delta: float) -> void:
+	if not _mod_active:
+		return
 	# 拉机柄 / 枪机：跟随 anim_slide_manager 的 blend_position（0=闭锁在前，1=后拉到底）
 	if not _tracked.is_empty():
 		var dead: Array = []
@@ -710,6 +759,50 @@ func _build_bandit_psg1_loadout(lo: Dictionary) -> Dictionary:
 	return out
 
 
+## 以本次匪方 800 档套装为底：主武器换成 RPD(bubenka)、主武器弹药换成 RPD_KIT_MAGS 个弹链盒；副武器/其弹药/道具不变
+func _build_bandit_rpd_loadout(lo: Dictionary) -> Dictionary:
+	var out := {}
+	var secondary := ""
+	if lo.has(0) and lo[0] is Array and (lo[0] as Array).size() > 1:
+		secondary = String((lo[0] as Array)[1])
+	out[0] = [RPD_ID, secondary]
+	var mags: Array = []
+	for i in RPD_KIT_MAGS:
+		mags.append(RPD_MAG_ID)
+	out[1] = mags
+	var s2: Array = []
+	if lo.has(2) and lo[2] is Array:
+		s2 = (lo[2] as Array).duplicate()
+	out[2] = s2
+	var s3: Array = []
+	if lo.has(3) and lo[3] is Array:
+		s3 = (lo[3] as Array).duplicate()
+	out[3] = s3
+	return out
+
+
+## RPD 卡片信息：沿用原版 commander 套装的名称/描述/颜色
+func _rpd_card_meta(gm) -> Dictionary:
+	var nm := "COMMANDER"
+	var ds := ""
+	var col := Color(0.92, 0.86, 0.38, 1.0)
+	if gm != null:
+		var kl = gm.get("kit_list")
+		if kl is Dictionary and (kl as Dictionary).has("special_commander"):
+			var k = (kl as Dictionary)["special_commander"]
+			if k != null:
+				var kn = k.get("name")
+				var kd = k.get("desc")
+				var kc = k.get("color")
+				if kn != null:
+					nm = String(kn)
+				if kd != null:
+					ds = String(kd)
+				if kc != null and kc is Color:
+					col = kc
+	return {"name": nm, "desc": ds, "color": col}
+
+
 func _poll_host_roll_800(gm) -> void:
 	# 快速路径：800 档这段匪方 loadout 的引用没变就直接返回（绝大多数帧只做几次字典/数组取值，不查节点）
 	var los = gm.get("loadouts")
@@ -731,7 +824,8 @@ func _poll_host_roll_800(gm) -> void:
 	if l4 == null:
 		return
 	var cost_v = l4.get("cost")
-	if cost_v == null or int(cost_v) != PSG1_800_COST:
+	# 800 档卡在警方切成 1P78 瞄具版 SVD 时价格为 1000，仍视为 800 档
+	if cost_v == null or (int(cost_v) != PSG1_800_COST and int(cost_v) != 1000):
 		return
 	_seen_bandit[3] = ban
 	var b_id := ""
@@ -739,18 +833,38 @@ func _poll_host_roll_800(gm) -> void:
 		b_id = String((ban[0] as Array)[0])
 	if b_id == "" or b_id == PSG1_ID:
 		return
-	if randf() >= PSG1_800_CHANCE:
-		print("[SpPsg1] 800 kit refresh: bandit stays %s" % b_id)
-		return
-	var psg_lo := _build_bandit_psg1_loadout(ban)
-	(pair as Array)[0] = psg_lo
+	# v1.5.0：匪方 800 奖池 = RPD(bubenka) / HK PSG-1 各 1/2（不再出现 SVD）
+	var want_psg := randf() < PSG1_800_ROLL_CHANCE
+	var final_lo: Dictionary
+	var kname: String
+	var kdesc: String
+	var col: Color
+	var log_was := b_id
+	if want_psg:
+		final_lo = _build_bandit_psg1_loadout(ban)
+		kname = PSG1_KIT_NAME
+		kdesc = PSG1_KIT_DESC
+		col = _listing_color(l4)
+	else:
+		if b_id == RPD_ID:
+			print("[SpPsg1] 800 kit refresh: bandit stays RPD (bubenka)")
+			return
+		# 原版 special_sniper(svds) 等 → 换成 RPD(bubenka) 套装
+		final_lo = _build_bandit_rpd_loadout(ban)
+		var meta := _rpd_card_meta(gm)
+		kname = String(meta.name)
+		kdesc = String(meta.desc)
+		col = meta.color
+	(pair as Array)[0] = final_lo
 	(los as Dictionary)[3] = pair
-	_seen_bandit[3] = psg_lo
-	var col := _listing_color(l4)
-	print("[SpPsg1] 800 kit refresh: bandit rolled HK PSG-1 (was %s)" % b_id)
-	_net.call("send", -1, self, "RPC_sp_psg1_800_state", [3, psg_lo, PSG1_KIT_NAME, PSG1_KIT_DESC, col])
+	_seen_bandit[3] = final_lo
+	if want_psg:
+		print("[SpPsg1] 800 kit refresh: bandit rolled HK PSG-1 (was %s)" % log_was)
+	else:
+		print("[SpPsg1] 800 kit refresh: bandit rolled RPD (was %s, svds removed from bandit 800 pool)" % log_was)
+	_net.call("send", -1, self, "RPC_sp_psg1_800_state", [3, final_lo, kname, kdesc, col])
 	if _local_team_index() == 0:
-		_apply_psg1_card(3, psg_lo, PSG1_KIT_NAME, PSG1_KIT_DESC, col)
+		_apply_psg1_card(3, final_lo, kname, kdesc, col)
 
 
 # ====================================================================================================
@@ -811,6 +925,21 @@ func _free_host_ready(gm):
 	return los
 
 
+## 同一次刷新里其它槽位是否已经出现指定模组武器（免费卡每回合 4 张全部换新，用当前 loadouts 判断即可）
+func _other_slot_primary(los, slot: int, side: int, id: String) -> bool:
+	for i in 4:
+		if i == slot:
+			continue
+		var pr = (los as Dictionary).get(i)
+		if not (pr is Array) or (pr as Array).size() <= side:
+			continue
+		var lo = (pr as Array)[side]
+		if lo is Dictionary and (lo as Dictionary).has(0) and (lo as Dictionary)[0] is Array and ((lo as Dictionary)[0] as Array).size() > 0:
+			if String(((lo as Dictionary)[0] as Array)[0]) == id:
+				return true
+	return false
+
+
 # 团队死斗 / 人质练习：匪方侧每张卡 1/3 概率变成「冷枪手」（警方侧由 SpPkm 掷「机枪手」）
 func _poll_host_roll_free(gm) -> void:
 	var los = _free_host_ready(gm)
@@ -831,6 +960,9 @@ func _poll_host_roll_free(gm) -> void:
 			b_id = String((ban[0] as Array)[0])
 		if b_id == "" or b_id == PSG1_ID or b_id == "svds_1p78":
 			continue
+		# v1.7.0：同一次刷新里 HK PSG-1 最多占 1 张卡（避免多张 PSG-1 挤掉原版卡）
+		if _other_slot_primary(los, s, 0, PSG1_ID):
+			continue
 		if randf() >= PSG1_800_CHANCE:
 			continue
 		var psg_lo := _build_bandit_psg1_loadout(ban)
@@ -844,11 +976,19 @@ func _poll_host_roll_free(gm) -> void:
 
 
 # 竞技场（全员匪方、卡免费、4 张卡每回合随机）：每张卡 1/3「冷枪手」/ 1/3「机枪手(PKM)」/ 1/3 保持原样
+func sp_arena_ks23_enabled() -> bool:
+	# 合并版（含 KS-23 模组）：竞技场由本函数统一四路掷骰并回调 SpKs23.sp_arena_apply_slot
+	return true
+
+
 func _poll_host_roll_arena(gm) -> void:
 	var los = _free_host_ready(gm)
 	if los == null:
 		return
 	var pkm_node = get_node_or_null("/root/SpPkm")
+	var ks23_node = get_node_or_null("/root/SpKs23")
+	var has_ks23: bool = ks23_node != null and ks23_node.has_method("sp_arena_apply_slot")
+	var step: float = 0.25 if has_ks23 else PSG1_800_CHANCE
 	for s in 4:
 		var pair = (los as Dictionary).get(s)
 		if not (pair is Array) or (pair as Array).size() < 2:
@@ -862,10 +1002,13 @@ func _poll_host_roll_arena(gm) -> void:
 		var p_id := ""
 		if lo.has(0) and lo[0] is Array and (lo[0] as Array).size() > 0:
 			p_id = String((lo[0] as Array)[0])
-		if p_id == "" or p_id == PSG1_ID or p_id == "svds_1p78":
+		if p_id == "" or p_id == PSG1_ID or p_id == "svds_1p78" or p_id == "ks23":
 			continue
+		# v1.7.0：同一次刷新里每种模组武器最多占 1 张卡（重复命中视为原版卡，保证每回合至少有原版卡可买）
 		var r := randf()
-		if r < PSG1_800_CHANCE:
+		if r < step:
+			if _other_slot_primary(los, s, 0, PSG1_ID):
+				continue
 			var psg_lo := _build_bandit_psg1_loadout(lo)
 			(pair as Array)[0] = psg_lo
 			(pair as Array)[1] = psg_lo
@@ -875,8 +1018,15 @@ func _poll_host_roll_arena(gm) -> void:
 			_net.call("send", -1, self, "RPC_sp_psg1_free_state", [s, psg_lo, PSG1_KIT_NAME, PSG1_KIT_DESC, col, 0])
 			if _free_side_local(0):
 				_apply_psg1_listing(s, psg_lo, PSG1_KIT_NAME, PSG1_KIT_DESC, col)
-		elif r < 2.0 * PSG1_800_CHANCE and pkm_node != null and pkm_node.has_method("sp_arena_apply_slot"):
+		elif r < 2.0 * step and pkm_node != null and pkm_node.has_method("sp_arena_apply_slot"):
+			if _other_slot_primary(los, s, 0, "pkm"):
+				continue
 			pkm_node.call("sp_arena_apply_slot", gm, s, pair, lo)
+			_seen_bandit[s] = (pair as Array)[0]
+		elif has_ks23 and r < 3.0 * step:
+			if _other_slot_primary(los, s, 0, "ks23"):
+				continue
+			ks23_node.call("sp_arena_apply_slot", gm, s, pair, lo)
 			_seen_bandit[s] = (pair as Array)[0]
 
 
@@ -887,9 +1037,14 @@ func _apply_psg1_card(slot: int, loadout: Dictionary, kit_name: String, kit_desc
 	if l == null:
 		return
 	var cost_v = l.get("cost")
-	if cost_v == null or int(cost_v) != PSG1_800_COST:
+	if cost_v == null or (int(cost_v) != PSG1_800_COST and int(cost_v) != 1000):
 		return
 	l.call("load_kit", loadout, kit_name, kit_desc, kit_color)
+	if cost_v != null and int(cost_v) == 1000:
+		l.set("cost", PSG1_800_COST)
+		var pl = l.get_node_or_null("bg/price_banner/price_label")
+		if pl != null and pl is Label:
+			(pl as Label).text = "%sP" % PSG1_800_COST
 
 
 func RPC_sp_psg1_800_state(remote_id: int, slot: int, loadout: Dictionary, kit_name: String, kit_desc: String, kit_color: Color) -> void:
@@ -921,3 +1076,51 @@ func _local_team_index() -> int:
 	if t < 1:
 		return -1
 	return clampi(t - 1, 0, 1)
+
+
+# ====================================================================================================
+# SPMod v0.6.5+ 可选模组联动（api = 1）
+#   · 没有 /root/Globals/SPMod：独立运行，直接启用（与旧版行为一致）。
+#   · 存在 SPMod：注册 mod_id="gun_ext"（版本号读 res://mods/sp_gun_ext/version.txt，独立包兜底读 sp_ks23/version.txt），
+#     默认休眠，等 SPMod 通过回调下发 true/false 再 _activate() / _deactivate()。
+# ====================================================================================================
+const SP_OPTIONAL_ID := "gun_ext"
+const SP_OPTIONAL_API := 1
+var _spmod: Node = null
+var _spmod_active: bool = false
+var _spmod_initialized: bool = false
+var _mod_active: bool = false
+
+func _spmod_setup() -> void:
+	_spmod = get_node_or_null("/root/Globals/SPMod")
+	if _spmod == null or not _spmod.has_method("spmod_register_optional_mod"):
+		# 没有 SPMod，或 SPMod 版本过旧（< v0.6.5，尚无 spmod_register_optional_mod 接口）：保持原本的独立运行行为，直接启用
+		_set_mod_active(true)
+		return
+	var ok: bool = _spmod.call("spmod_register_optional_mod", SP_OPTIONAL_ID, _read_own_version(), SP_OPTIONAL_API, Callable(self, "_on_spmod_active"))
+	if not ok:
+		_set_mod_active(false)
+
+func _on_spmod_active(active: bool) -> void:
+	_set_mod_active(active)
+
+func _set_mod_active(active: bool) -> void:
+	if active == _spmod_active and _spmod_initialized:
+		return
+	_spmod_active = active
+	_spmod_initialized = true
+	if active:
+		_activate()
+	else:
+		_deactivate()
+
+func _read_own_version() -> String:
+	for p in ["res://mods/sp_gun_ext/version.txt", "res://mods/sp_ks23/version.txt"]:
+		if FileAccess.file_exists(p):
+			var f: FileAccess = FileAccess.open(p, FileAccess.READ)
+			if f != null:
+				var line: String = f.get_line().strip_edges()
+				f.close()
+				if line != "":
+					return line
+	return "0.2.0"

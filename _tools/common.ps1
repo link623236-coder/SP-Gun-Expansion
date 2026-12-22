@@ -1,11 +1,12 @@
 ﻿# 通用函数：供 install.ps1 / restore.ps1 点引用（. "$PSScriptRoot\common.ps1"）
 $ErrorActionPreference = 'Stop'
 
-$script:ModPrefixes  = @('mods/sp_svd_1p78/', 'mods/sp_pkm/', 'mods/sp_psg1/')
+$script:ModPrefixes  = @('mods/sp_svd_1p78/', 'mods/sp_pkm/', 'mods/sp_psg1/', 'mods/sp_ks23/')
 $script:Autoloads    = @(
     @{ Key = 'autoload/SpSvd1p78'; Val = '*res://mods/sp_svd_1p78/attach.gd' },
     @{ Key = 'autoload/SpPkm'; Val = '*res://mods/sp_pkm/attach.gd' },
-    @{ Key = 'autoload/SpPsg1'; Val = '*res://mods/sp_psg1/attach.gd' }
+    @{ Key = 'autoload/SpPsg1'; Val = '*res://mods/sp_psg1/attach.gd' },
+    @{ Key = 'autoload/SpKs23'; Val = '*res://mods/sp_ks23/attach.gd' }
 )
 $script:LegacySidecars = @(
     'Standard_Procedures.pck.sppsg1_restore.bin',
@@ -16,6 +17,18 @@ $script:ReplaceOrder = @(
     'project.binary'
 )
 $script:AddOrder     = @(
+    '.godot/imported/icon_ks23_0.png-f626f4c35a5f721d37535fa832001033.ctex',
+    '.godot/imported/icon_ks23_1.png-50195fe3210f0eec42cec260d25c60a4.ctex',
+    '.godot/imported/icon_ks23_2.png-feb7882dead7b4822a2d1246e756a64b.ctex',
+    '.godot/imported/icon_magazine_ks23_0.png-135bf60620ff93558dece0c9219b8fbf.ctex',
+    '.godot/imported/icon_magazine_ks23_1.png-ecda52ddff8cd987f198a9fd21aeb017.ctex',
+    '.godot/imported/icon_magazine_ks23_2.png-7f2972a5ad3b7a28f58e13f53ab2b487.ctex',
+    '.godot/imported/icon_magazine_ks23_flash_0.png-553a1e4792defda40c0c4e00a6c50107.ctex',
+    '.godot/imported/icon_magazine_ks23_flash_1.png-f77c2ce7c879a4faf24b66cf5e754980.ctex',
+    '.godot/imported/icon_magazine_ks23_flash_2.png-85ba309813821909514777bdbd37e967.ctex',
+    '.godot/imported/icon_magazine_ks23_gray_0.png-277fd8647186adeedaf76649f75360ff.ctex',
+    '.godot/imported/icon_magazine_ks23_gray_1.png-999647c11913b506db9609e481cf3cb1.ctex',
+    '.godot/imported/icon_magazine_ks23_gray_2.png-0041206bd8726698d42d88ef9c3a1fa1.ctex',
     '.godot/imported/icon_magazine_pkm_0.png-bf6cfdef9a7cdb08f1cb6a9bc38a9e9f.ctex',
     '.godot/imported/icon_magazine_pkm_1.png-d71efd35d5e2ae61efd43d20c348739f.ctex',
     '.godot/imported/icon_magazine_pkm_2.png-9a9464d0d64e5ad7abae8ebcfd3b8398.ctex',
@@ -31,6 +44,18 @@ $script:AddOrder     = @(
     '.godot/imported/icon_svds_1p78_0.png-6fa254092229fc6dd0d14d5a90d36725.ctex',
     '.godot/imported/icon_svds_1p78_1.png-a452423262ceedba820f01bc1d52afec.ctex',
     '.godot/imported/icon_svds_1p78_2.png-4aa3acac325add9bda1aabbc63edf6bb.ctex',
+    'assets/textures/item/inventory_icons/icon_ks23_0.png.import',
+    'assets/textures/item/inventory_icons/icon_ks23_1.png.import',
+    'assets/textures/item/inventory_icons/icon_ks23_2.png.import',
+    'assets/textures/item/inventory_icons/icon_magazine_ks23_0.png.import',
+    'assets/textures/item/inventory_icons/icon_magazine_ks23_1.png.import',
+    'assets/textures/item/inventory_icons/icon_magazine_ks23_2.png.import',
+    'assets/textures/item/inventory_icons/icon_magazine_ks23_flash_0.png.import',
+    'assets/textures/item/inventory_icons/icon_magazine_ks23_flash_1.png.import',
+    'assets/textures/item/inventory_icons/icon_magazine_ks23_flash_2.png.import',
+    'assets/textures/item/inventory_icons/icon_magazine_ks23_gray_0.png.import',
+    'assets/textures/item/inventory_icons/icon_magazine_ks23_gray_1.png.import',
+    'assets/textures/item/inventory_icons/icon_magazine_ks23_gray_2.png.import',
     'assets/textures/item/inventory_icons/icon_magazine_pkm_0.png.import',
     'assets/textures/item/inventory_icons/icon_magazine_pkm_1.png.import',
     'assets/textures/item/inventory_icons/icon_magazine_pkm_2.png.import',
@@ -47,6 +72,17 @@ $script:AddOrder     = @(
     'assets/textures/item/inventory_icons/icon_svds_1p78_1.png.import',
     'assets/textures/item/inventory_icons/icon_svds_1p78_2.png.import',
     'mods/sp_gun_ext/version.txt',
+    'mods/sp_ks23/attach.gd',
+    'mods/sp_ks23/ks23.glb',
+    'mods/sp_ks23/ks23_bullet.gd',
+    'mods/sp_ks23/ks23_label.png',
+    'mods/sp_ks23/ks23_label_flash.png',
+    'mods/sp_ks23/ks23_label_gray.png',
+    'mods/sp_ks23/ks23_weapon.gd',
+    'mods/sp_ks23/shell23.glb',
+    'mods/sp_ks23/shell23_flash.glb',
+    'mods/sp_ks23/shell23_gray.glb',
+    'mods/sp_ks23/version.txt',
     'mods/sp_pkm/attach.gd',
     'mods/sp_pkm/pkm.glb',
     'mods/sp_pkm/pkm_belt.glb',
@@ -73,6 +109,18 @@ $script:AddOrder     = @(
     'mods/sp_svd_1p78/attach.gd'
 )
 $script:PayloadMd5 = @{
+    '.godot/imported/icon_ks23_0.png-f626f4c35a5f721d37535fa832001033.ctex' = 'FBACF79968419C2A84D55D2B735A69BF'
+    '.godot/imported/icon_ks23_1.png-50195fe3210f0eec42cec260d25c60a4.ctex' = 'F3A8D7C8A38996C25EE017BFBA8EDA45'
+    '.godot/imported/icon_ks23_2.png-feb7882dead7b4822a2d1246e756a64b.ctex' = '37757130E30877EB2A4ADDE6A5829D97'
+    '.godot/imported/icon_magazine_ks23_0.png-135bf60620ff93558dece0c9219b8fbf.ctex' = '73E02F0ACE03551040CC6FAFFADBCC19'
+    '.godot/imported/icon_magazine_ks23_1.png-ecda52ddff8cd987f198a9fd21aeb017.ctex' = '32F4AB81FC956402848580DBB9C6C16F'
+    '.godot/imported/icon_magazine_ks23_2.png-7f2972a5ad3b7a28f58e13f53ab2b487.ctex' = 'E9D1FEFC7E38DE4A66D886B8CB42801A'
+    '.godot/imported/icon_magazine_ks23_flash_0.png-553a1e4792defda40c0c4e00a6c50107.ctex' = '73E02F0ACE03551040CC6FAFFADBCC19'
+    '.godot/imported/icon_magazine_ks23_flash_1.png-f77c2ce7c879a4faf24b66cf5e754980.ctex' = '32F4AB81FC956402848580DBB9C6C16F'
+    '.godot/imported/icon_magazine_ks23_flash_2.png-85ba309813821909514777bdbd37e967.ctex' = 'E9D1FEFC7E38DE4A66D886B8CB42801A'
+    '.godot/imported/icon_magazine_ks23_gray_0.png-277fd8647186adeedaf76649f75360ff.ctex' = '73E02F0ACE03551040CC6FAFFADBCC19'
+    '.godot/imported/icon_magazine_ks23_gray_1.png-999647c11913b506db9609e481cf3cb1.ctex' = '32F4AB81FC956402848580DBB9C6C16F'
+    '.godot/imported/icon_magazine_ks23_gray_2.png-0041206bd8726698d42d88ef9c3a1fa1.ctex' = 'E9D1FEFC7E38DE4A66D886B8CB42801A'
     '.godot/imported/icon_magazine_pkm_0.png-bf6cfdef9a7cdb08f1cb6a9bc38a9e9f.ctex' = 'C53D4732487627581637C58F57618680'
     '.godot/imported/icon_magazine_pkm_1.png-d71efd35d5e2ae61efd43d20c348739f.ctex' = '703E880F5831AD78EB70C5FE124A3421'
     '.godot/imported/icon_magazine_pkm_2.png-9a9464d0d64e5ad7abae8ebcfd3b8398.ctex' = 'D1E1D55AB9764C724F777F009C03EBC3'
@@ -88,6 +136,18 @@ $script:PayloadMd5 = @{
     '.godot/imported/icon_svds_1p78_0.png-6fa254092229fc6dd0d14d5a90d36725.ctex' = '7C00F65EA523EF08E9A771FD7FD14E25'
     '.godot/imported/icon_svds_1p78_1.png-a452423262ceedba820f01bc1d52afec.ctex' = '7C00F65EA523EF08E9A771FD7FD14E25'
     '.godot/imported/icon_svds_1p78_2.png-4aa3acac325add9bda1aabbc63edf6bb.ctex' = '7C00F65EA523EF08E9A771FD7FD14E25'
+    'assets/textures/item/inventory_icons/icon_ks23_0.png.import' = '07907F2CCD1245C6E885CCE99D39F923'
+    'assets/textures/item/inventory_icons/icon_ks23_1.png.import' = '354885859B5279A6B0D77576352E1C64'
+    'assets/textures/item/inventory_icons/icon_ks23_2.png.import' = 'B86B17AF7CA3968998FE5058A7A3B717'
+    'assets/textures/item/inventory_icons/icon_magazine_ks23_0.png.import' = '12BB5A501C997EB10CF18821F7D6CD1E'
+    'assets/textures/item/inventory_icons/icon_magazine_ks23_1.png.import' = 'DCA3149224F1BDEEFC73F5E570BE1008'
+    'assets/textures/item/inventory_icons/icon_magazine_ks23_2.png.import' = 'DFDB60662655355C9ED53D2F734BB872'
+    'assets/textures/item/inventory_icons/icon_magazine_ks23_flash_0.png.import' = '94870732CB8AAB499CEC070419712137'
+    'assets/textures/item/inventory_icons/icon_magazine_ks23_flash_1.png.import' = '63AB8F946DF731057838EF368A24A164'
+    'assets/textures/item/inventory_icons/icon_magazine_ks23_flash_2.png.import' = '96C1BD3202BCCC9C456A8D0804EDAAA3'
+    'assets/textures/item/inventory_icons/icon_magazine_ks23_gray_0.png.import' = 'CBF502431083A3215801FADC0A8FD9B3'
+    'assets/textures/item/inventory_icons/icon_magazine_ks23_gray_1.png.import' = '15CAC29CDC99B550C841FD6D87EFEC4C'
+    'assets/textures/item/inventory_icons/icon_magazine_ks23_gray_2.png.import' = 'A299EAC838107AD74AF1282775CCE107'
     'assets/textures/item/inventory_icons/icon_magazine_pkm_0.png.import' = '077CD31B5889BE2D3957BF730829AC2B'
     'assets/textures/item/inventory_icons/icon_magazine_pkm_1.png.import' = '7D69D8F3D00B490372754B407CB9336B'
     'assets/textures/item/inventory_icons/icon_magazine_pkm_2.png.import' = '78D4E13AEAA28C6954E8AEE0DC12531F'
@@ -103,38 +163,49 @@ $script:PayloadMd5 = @{
     'assets/textures/item/inventory_icons/icon_svds_1p78_0.png.import' = 'DADCB7CD2E5B2D39A4670AC8ADC6E078'
     'assets/textures/item/inventory_icons/icon_svds_1p78_1.png.import' = '030780A8C5107D695F03EA3866ACBE3F'
     'assets/textures/item/inventory_icons/icon_svds_1p78_2.png.import' = '2A2C7551828DD77CA0FBAAAD0BB6AE8E'
-    'mods/sp_gun_ext/version.txt' = '776F5CAC6CD7A8946085001E4F5661CF'
-    'mods/sp_pkm/attach.gd' = 'C11701CED155D1225D6CED6E7301CA4C'
+    'mods/sp_gun_ext/version.txt' = '44B732A6709D52E07DB0367D4938965C'
+    'mods/sp_ks23/attach.gd' = 'DC86B00DEA4476A0F86606059C21EE6B'
+    'mods/sp_ks23/ks23.glb' = 'DBAE90C5481BAF4C3514BE13D1D69959'
+    'mods/sp_ks23/ks23_bullet.gd' = 'B611DC6CEE5C2B0FD09A1905A8FB82E6'
+    'mods/sp_ks23/ks23_label.png' = '55F7EA4720E898537A562BF83EACB510'
+    'mods/sp_ks23/ks23_label_flash.png' = '7708FDD6DF24704F8CF3E63B0EAB15DA'
+    'mods/sp_ks23/ks23_label_gray.png' = 'C2CE440481317E1748C4010D8505619F'
+    'mods/sp_ks23/ks23_weapon.gd' = 'FD170EA9372560B1DFB21E5D6B45683C'
+    'mods/sp_ks23/shell23.glb' = '3704D0C76C4356E8BB1495A85BB1F8FC'
+    'mods/sp_ks23/shell23_flash.glb' = '103D77F79D6251D93723E32524E3B79B'
+    'mods/sp_ks23/shell23_gray.glb' = '58E2F39BA2A6E07D98FA080556578FE2'
+    'mods/sp_ks23/version.txt' = '4FDA350B2148254BCD9E67BBDBECDC93'
+    'mods/sp_pkm/attach.gd' = '9325B230883B91B146AC6059118DF9FA'
     'mods/sp_pkm/pkm.glb' = '86BDF3A78793783A98414F5FAF67FE64'
     'mods/sp_pkm/pkm_belt.glb' = 'D86DA99905EB8F44849DB4C2FDEC647D'
     'mods/sp_pkm/pkm_cover.glb' = 'FF67E61B3270FB24FE908A7389E212C2'
     'mods/sp_pkm/pkm_handle.glb' = '25B851820A6DE7033A0F41EFB30CC670'
     'mods/sp_pkm/pkm_mag.glb' = 'B0AC0EC915EEFE951BC3B807F08ECD8A'
-    'mods/sp_pkm/pkm_weapon.gd' = '1A9EC9900A5C8CFF79610A5262FF3417'
+    'mods/sp_pkm/pkm_weapon.gd' = '6012A598FBFC46EE70D94F0AD7E23B38'
     'mods/sp_pkm/snd/pkm_shoot_01.ogg' = '98F352F0D76F9FE577EDDDA71E07A2B9'
     'mods/sp_pkm/snd/pkm_shoot_02.ogg' = 'D8A060A6CE3AF743C6200301DE061CFC'
     'mods/sp_pkm/snd/pkm_shoot_03.ogg' = '43E7CE4D1CFA6D3F19D4C48578120658'
     'mods/sp_pkm/snd/pkm_shoot_04.ogg' = '6D24BBCB49164094FE69AA89EDF02A78'
     'mods/sp_pkm/snd/pkm_shoot_05.ogg' = 'E953C351F9A6F49BCBA0D226957DEDAE'
     'mods/sp_pkm/snd/pkm_shoot_06.ogg' = '88E1B5F068A79C91BF98AD345DBA1D2F'
-    'mods/sp_psg1/attach.gd' = 'A7BB2A7C256E2179E781070DB72A5B91'
+    'mods/sp_psg1/attach.gd' = '362945DE601BB0733A17393DB622F195'
     'mods/sp_psg1/psg1_bolt.glb' = '6A9CB03E6F5313CF079107B8F7A3FD0A'
     'mods/sp_psg1/psg1_gun.glb' = 'ED4C097B04ECE203583420F8EAAFB628'
     'mods/sp_psg1/psg1_mag.glb' = '6FC095280519BC9300C94EAC8A9B15E4'
     'mods/sp_psg1/psg1_reticle.png' = '38689FD68B7EBB8ED825FCF4611492A4'
-    'mods/sp_psg1/psg1_weapon.gd' = 'F89B3C775C582FD575F3F9810DC6A9DE'
+    'mods/sp_psg1/psg1_weapon.gd' = 'A720CA879E79C2217AD8343C47B19625'
     'mods/sp_svd_1p78/1p78-1_dovetail_mount.glb' = '430BBD3C91645E59F445D291A262A30B'
     'mods/sp_svd_1p78/1p78-1_eyecup.glb' = '5C3448995C3D0C406AD65F6128217352'
     'mods/sp_svd_1p78/1p78-1_reticle.png' = 'AF00B3EEA49F78BCF11FEDD2B3FF39F4'
     'mods/sp_svd_1p78/1p78-1_scope.glb' = '39B166C7008CDF0F585A3175D6C91A31'
-    'mods/sp_svd_1p78/attach.gd' = 'C8313D7EB30FEDEBFC0AE5D589BF7C03'
+    'mods/sp_svd_1p78/attach.gd' = '510803A46DA4B517BC291287C3C636FB'
 }
 $script:GameExe = 'Standard_Procedures.exe'
 $script:GamePck = 'Standard_Procedures.pck'
 $script:SidecarName = 'Standard_Procedures.pck.sppall_restore.bin'
 $script:SidecarMagic = 'SPALLR01'
 $script:KnownSidecarMagics = @('SPALLR01', 'SPPSG1R1', 'SPPKMR01', 'S1P78R01')
-$script:ModVersion = '0.1.1'
+$script:ModVersion = '0.2.0'
 $script:VersionEntry = 'mods/sp_gun_ext/version.txt'
 
 function Write-Step([string]$msg) { Write-Host "==> $msg" -ForegroundColor Cyan }

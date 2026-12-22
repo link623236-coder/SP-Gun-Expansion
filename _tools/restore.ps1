@@ -58,7 +58,7 @@ if ([System.IO.File]::Exists($sidecar)) {
     Write-Host ''
     Write-Host '还原完成！' -ForegroundColor Green
     Write-Host '  · 游戏目录：' $game
-    Write-Host '  · 已回到安装 SP枪械扩展 之前的状态（原版 / SPMod 及其它内容均原样保留），模组内的 HK PSG-1 / SVD 1P78 / PKM 物品、图标、分划板与脚本全部移除'
+    Write-Host '  · 已回到安装 SP枪械扩展 之前的状态（原版 / SPMod 及其它内容均原样保留），模组内的 HK PSG-1 / SVD 1P78 / PKM / KS-23 物品、图标、分划板与脚本全部移除'
     Write-Host '  · 提示：如果之后又安装了其它模组，还原会回到安装 SP枪械扩展 之前的状态；多个模组请按安装的逆序还原'
     exit 0
 }
@@ -97,7 +97,7 @@ if ($bestSc -ne $null) {
     Write-Host ''
     Write-Host '还原完成！' -ForegroundColor Green
     Write-Host '  · 游戏目录：' $game
-    Write-Host '  · 已回到安装模组之前的状态（原版 / SPMod 及其它内容均原样保留），HK PSG-1 / SVD 1P78 / PKM 的物品、图标、分划板与脚本全部移除'
+    Write-Host '  · 已回到安装模组之前的状态（原版 / SPMod 及其它内容均原样保留），HK PSG-1 / SVD 1P78 / PKM / KS-23 的物品、图标、分划板与脚本全部移除'
     exit 0
 }
 
