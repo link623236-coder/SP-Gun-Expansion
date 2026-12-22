@@ -1,4 +1,4 @@
-﻿# 一键还原：把游戏 pck 恢复成安装整合模组（HK PSG-1 + SVD 1P78 + PKM）之前的状态
+﻿# 一键还原：把游戏 pck 恢复成安装 SP枪械扩展 之前的状态（移除模组条目）
 . "$PSScriptRoot\common.ps1"
 
 $root    = Split-Path -Parent $PSScriptRoot
@@ -6,7 +6,7 @@ $payload = Join-Path $root 'payload'
 $hint    = if ($args.Count -ge 1) { [string]$args[0] } else { $null }
 
 Write-Host ''
-Write-Host '========= HK PSG-1 + SVD 1P78 + PKM 整合模组 · 一键还原 =========' -ForegroundColor White
+Write-Host '========= SP枪械扩展 · 一键还原 =========' -ForegroundColor White
 Write-Host ''
 
 Write-Step '定位游戏目录 ...'
@@ -26,9 +26,9 @@ try {
     exit 1
 }
 
-# 当前是否含本整合模组的条目
+# 当前是否含本模组的条目
 if (-not (Test-HasModEntries $info)) {
-    Write-Ok '游戏 pck 里没有整合模组的条目，已经是未安装状态，无需还原。'
+    Write-Ok '游戏 pck 里没有 SP枪械扩展 的条目，已经是未安装状态，无需还原。'
     Write-Host ''
     Write-Host '完成：无需改动。' -ForegroundColor Green
     exit 0
@@ -58,8 +58,8 @@ if ([System.IO.File]::Exists($sidecar)) {
     Write-Host ''
     Write-Host '还原完成！' -ForegroundColor Green
     Write-Host '  · 游戏目录：' $game
-    Write-Host '  · 已回到安装整合模组之前的状态（原版 / SPMod 及其它内容均原样保留），HK PSG-1 / SVD 1P78 / PKM 的物品、图标、分划板与脚本全部移除'
-    Write-Host '  · 提示：如果之后又安装了其它模组，还原会回到安装整合模组之前的状态；多个模组请按安装的逆序还原'
+    Write-Host '  · 已回到安装 SP枪械扩展 之前的状态（原版 / SPMod 及其它内容均原样保留），模组内的 HK PSG-1 / SVD 1P78 / PKM 物品、图标、分划板与脚本全部移除'
+    Write-Host '  · 提示：如果之后又安装了其它模组，还原会回到安装 SP枪械扩展 之前的状态；多个模组请按安装的逆序还原'
     exit 0
 }
 

@@ -1,4 +1,4 @@
-﻿# 一键安装：把 HK PSG-1 + SVD 1P78 + PKM 三个模组整合写入游戏 pck（差量补丁，不替换原版任何武器）
+﻿# 一键安装：把 SP枪械扩展 模组（HK PSG-1 / SVD 1P78 / PKM 三把新武器）写入游戏 pck（差量补丁，不替换原版任何武器）
 . "$PSScriptRoot\common.ps1"
 
 $root    = Split-Path -Parent $PSScriptRoot
@@ -7,7 +7,7 @@ $hint    = $null
 foreach ($a in $args) { $s0 = [string]$a; if ($s0 -and -not $s0.StartsWith('-')) { $hint = $s0; break } }
 
 Write-Host ''
-Write-Host "========= HK PSG-1 + SVD 1P78 + PKM 整合模组 v$($script:ModVersion) · 一键安装 =========" -ForegroundColor White
+Write-Host "========= SP枪械扩展 v$($script:ModVersion) · 一键安装 =========" -ForegroundColor White
 Write-Host ''
 
 # 0. GitHub 热更新检测（可用 -SkipUpdateCheck 跳过）：依次尝试多个镜像读取仓库 version.json，若线上版本更新则自动下载并替换本地安装文件
@@ -129,7 +129,7 @@ if ($pbEntry -eq $null) {
     exit 1
 }
 
-# 5. 还原侧车（记录“安装整合模组前”的状态）。
+# 5. 还原侧车（记录“安装本模组前”的状态）。
 #    - 当前 pck 没有任何模组条目：直接以当前 pck 为还原点；
 #    - 当前 pck 已装过单个模组（如之前单独装过 PSG-1 / PKM / 1P78）且没有整合侧车：自动沿用它的还原侧车，
 #      这样一键还原仍然能回到干净底座（而不是只回到单模组状态）。
@@ -168,7 +168,7 @@ if ($hasModEntries) {
             } catch { }
         }
         if ($bestSc -ne $null) {
-            Write-Step '检测到之前单独安装过的模组，沿用其还原备份作为整合模组的还原点 ...'
+            Write-Step '检测到之前安装过的旧版 / 单武器版，沿用其还原备份作为本模组的还原点 ...'
             Write-SidecarFromSc $sidecar $bestSc
             $sc = $bestSc; $scValid = $true
             Write-Ok "已沿用 $bestName 的备份信息 → $($script:SidecarName)"
@@ -240,11 +240,11 @@ foreach ($ln in $script:LegacySidecars) {
 }
 
 Write-Host ''
-Write-Host '安装完成！三个模组已整合安装：' -ForegroundColor Green
+Write-Host "安装完成！SP枪械扩展 v$($script:ModVersion) 已安装（三把新武器）：" -ForegroundColor Green
 Write-Host '  · 游戏目录：' $game
 Write-Host '  · [HK PSG-1] 独立新武器 psg1（枪重 8.0kg、后坐力 2.2、固定 3.5× 镜 + Mil-Dot 分划）—— 匪方 800P 档约 1/3 概率刷成「冷枪手」套装'
 Write-Host '  · [SVD 1P78] 独立新武器 svds_1p78（1P78-1 瞄具，原版 SVD 不动）—— 警方购买界面「狙击手」卡片上方 ◀ ▶ 切换 标准 SVD / 1P78 瞄具版'
 Write-Host '  · [PKM]     独立新武器 pkm + 弹链盒 magazine_pkm（原版 RPD 不动）—— 警方 800P 档约 1/3 概率刷成「机枪手」套装'
-Write-Host '  · 想还原：双击同文件夹里的 一键还原.bat（秒还原到安装整合模组之前的状态）'
+Write-Host '  · 想还原：双击同文件夹里的 一键还原.bat（秒还原到安装 SP枪械扩展 之前的状态）'
 Write-Host '  · 注意：Steam 验证游戏文件完整性 / 更新或重装 SPMod 后需重新运行本安装'
 exit 0
