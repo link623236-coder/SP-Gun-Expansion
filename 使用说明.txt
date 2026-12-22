@@ -17,6 +17,8 @@ SP枪械扩展是《Standard Procedures》（1.0.6）的一个武器扩展模组
 · 版本检测 / 覆盖升级：重复安装同版本会提示无需重复；装过旧版会自动覆盖升级并保留还原点
 · GitHub 热检测更新：一键安装启动时读取线上 version.json，发现新版本自动下载替换本地安装文件后继续
   （多镜像容错；离线或访问失败会自动跳过，不影响安装；加 -SkipUpdateCheck 可手动跳过）
+· 独立的「检查更新.bat」：双击即可检查线上版本，有新版本时自动下载、校验并覆盖本地安装文件，再继续安装
+  （用法类似 SPMod 的检查更新；也可只更新安装文件不立即安装）
 · 模型无损瘦身（1P78 瞄具/底座/眼罩去重）、预览图压缩、消除 GLB 导入警告
 
 【模组内容：三把新武器】
@@ -70,8 +72,16 @@ SP枪械扩展是《Standard Procedures》（1.0.6）的一个武器扩展模组
     mods/sp_gun_ext 下的文件与对应图标条目，并在 project.binary 追加 autoload/SpSvd1p78、autoload/SpPkm、autoload/SpPsg1）。
   · 若 Steam 验证游戏文件完整性、游戏更新、或 SPMod 自动更新后 pck 被还原/重建，重新运行「一键安装.bat」即可。
 
+【检查更新（可选）】
+双击「检查更新.bat」（与 一键安装.bat 同目录）：
+  · 读取线上 version.json（多镜像：jsDelivr / GitHub API / raw）并与本地安装包、游戏内已装版本比较；
+  · 线上有更新版本时，自动下载 Release 压缩包、校验 md5 与包内版本后覆盖本地安装文件；
+  · 随后提示是否安装 / 覆盖更新到游戏（若游戏内已是最新版本则直接提示无需更新）。
+  · 只更新安装文件、暂不安装：命令行运行 `set SPGX_NO_INSTALL=1 && 检查更新.bat`。
+
 【文件清单】
   一键安装.bat / 一键还原.bat      入口脚本
+  检查更新.bat                     检查线上新版本并自动更新安装文件（SPMod 风格）
   _tools/common.ps1                通用函数（pck 读写、差量补丁、还原备份、旧备份沿用校验）
   _tools/install.ps1               安装流程（含版本检测 / 覆盖升级 / GitHub 热更新）（追加 3 个 autoload + 55 个模组文件条目）
   _tools/restore.ps1               还原流程
