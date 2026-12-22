@@ -10,38 +10,57 @@ Write-Host ''
 Write-Host "========= HK PSG-1 + SVD 1P78 + PKM 整合模组 v$($script:ModVersion) · 一键安装 =========" -ForegroundColor White
 Write-Host ''
 
-# 0. GitHub 热更新检测（可用 -SkipUpdateCheck 跳过）：读取仓库 version.json，若线上版本更新则自动下载并替换本地安装文件
+# 0. GitHub 热更新检测（可用 -SkipUpdateCheck 跳过）：依次尝试多个镜像读取仓库 version.json，若线上版本更新则自动下载并替换本地安装文件
 if (-not ($args -contains '-SkipUpdateCheck')) {
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         $wcU = New-Object System.Net.WebClient
         $wcU.Encoding = [System.Text.Encoding]::UTF8
         $wcU.Headers.Add('User-Agent', 'SP-Gun-Extension-Installer')
-        $verUrl = 'https://raw.githubusercontent.com/link623236-coder/SP-Gun-Expansion/main/version.json'
-        $uj = $wcU.DownloadString($verUrl) | ConvertFrom-Json
-        $latest = [string]$uj.version
-        $hasNewer = $false
-        if ($latest -ne '' -and $latest -ne $script:ModVersion) {
-            $va = @($script:ModVersion.Split('.')); $vb = @($latest.Split('.'))
-            for ($i = 0; $i -lt [Math]::Max($va.Count, $vb.Count); $i++) {
-                $x = if ($i -lt $va.Count) { [int]$va[$i] } else { 0 }
-                $y = if ($i -lt $vb.Count) { [int]$vb[$i] } else { 0 }
-                if ($y -gt $x) { $hasNewer = $true; break }
-                if ($y -lt $x) { break }
-            }
+        $uj = $null
+        $verUrls = @(
+            'https://fastly.jsdelivr.net/gh/link623236-coder/SP-Gun-Expansion@main/version.json',
+            'https://gcore.jsdelivr.net/gh/link623236-coder/SP-Gun-Expansion@main/version.json',
+            'https://raw.githubusercontent.com/link623236-coder/SP-Gun-Expansion/main/version.json',
+            'https://api.github.com/repos/link623236-coder/SP-Gun-Expansion/contents/version.json'
+        )
+        foreach ($verUrl in $verUrls) {
+            try {
+                $txt = $wcU.DownloadString($verUrl)
+                if ($verUrl -like '*api.github.com*') {
+                    $bj = $txt | ConvertFrom-Json
+                    $txt = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(([string]$bj.content -replace '\s', '')))
+                }
+                $uj = $txt | ConvertFrom-Json
+                if ([string]$uj.version -ne '') { break }
+                $uj = $null
+            } catch { $uj = $null }
         }
-        if ($hasNewer -and [string]$uj.asset_url -ne '') {
-            Write-Step "GitHub 检测到新版本 v$latest（当前 v$($script:ModVersion)），正在自动热更新安装文件 ..."
-            $uzip = Join-Path $env:TEMP ("SPGunExpansion_v" + $latest + ".zip")
-            $wcU.DownloadFile([string]$uj.asset_url, $uzip)
-            Expand-Archive -LiteralPath $uzip -DestinationPath $root -Force
-            try { [System.IO.File]::Delete($uzip) } catch { }
-            Write-Ok "安装文件已热更新到 v$latest，正在用新版本继续安装 ..."
-            $fwd = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath)
-            if ($hint) { $fwd += $hint }
-            $fwd += '-SkipUpdateCheck'
-            & powershell @fwd
-            exit $LASTEXITCODE
+        if ($uj -ne $null) {
+            $latest = [string]$uj.version
+            $hasNewer = $false
+            if ($latest -ne '' -and $latest -ne $script:ModVersion) {
+                $va = @($script:ModVersion.Split('.')); $vb = @($latest.Split('.'))
+                for ($i = 0; $i -lt [Math]::Max($va.Count, $vb.Count); $i++) {
+                    $x = if ($i -lt $va.Count) { [int]$va[$i] } else { 0 }
+                    $y = if ($i -lt $vb.Count) { [int]$vb[$i] } else { 0 }
+                    if ($y -gt $x) { $hasNewer = $true; break }
+                    if ($y -lt $x) { break }
+                }
+            }
+            if ($hasNewer -and [string]$uj.asset_url -ne '') {
+                Write-Step "GitHub 检测到新版本 v$latest（当前 v$($script:ModVersion)），正在自动热更新安装文件 ..."
+                $uzip = Join-Path $env:TEMP ("SPGunExpansion_v" + $latest + ".zip")
+                $wcU.DownloadFile([string]$uj.asset_url, $uzip)
+                Expand-Archive -LiteralPath $uzip -DestinationPath $root -Force
+                try { [System.IO.File]::Delete($uzip) } catch { }
+                Write-Ok "安装文件已热更新到 v$latest，正在用新版本继续安装 ..."
+                $fwd = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath)
+                if ($hint) { $fwd += $hint }
+                $fwd += '-SkipUpdateCheck'
+                & powershell @fwd
+                exit $LASTEXITCODE
+            }
         }
     } catch { }
 }
