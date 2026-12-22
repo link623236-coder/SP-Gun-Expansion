@@ -134,10 +134,10 @@ $tmpDir = Join-Path $env:TEMP ('spgx_update_' + [guid]::NewGuid().ToString('N').
 New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
 $infoPath = Join-Path $tmpDir 'version.json'
 $verUrls = @(
+    ('https://api.github.com/repos/' + $Repo + '/contents/version.json'),
     ('https://fastly.jsdelivr.net/gh/' + $Repo + '@main/version.json'),
     ('https://gcore.jsdelivr.net/gh/' + $Repo + '@main/version.json'),
-    ('https://raw.githubusercontent.com/' + $Repo + '/main/version.json'),
-    ('https://api.github.com/repos/' + $Repo + '/contents/version.json')
+    ('https://raw.githubusercontent.com/' + $Repo + '/main/version.json')
 )
 $latest = $null
 foreach ($vu in $verUrls) {

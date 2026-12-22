@@ -19,10 +19,10 @@ if (-not ($args -contains '-SkipUpdateCheck')) {
         $wcU.Headers.Add('User-Agent', 'SP-Gun-Extension-Installer')
         $uj = $null
         $verUrls = @(
+            'https://api.github.com/repos/link623236-coder/SP-Gun-Expansion/contents/version.json',
             'https://fastly.jsdelivr.net/gh/link623236-coder/SP-Gun-Expansion@main/version.json',
             'https://gcore.jsdelivr.net/gh/link623236-coder/SP-Gun-Expansion@main/version.json',
-            'https://raw.githubusercontent.com/link623236-coder/SP-Gun-Expansion/main/version.json',
-            'https://api.github.com/repos/link623236-coder/SP-Gun-Expansion/contents/version.json'
+            'https://raw.githubusercontent.com/link623236-coder/SP-Gun-Expansion/main/version.json'
         )
         foreach ($verUrl in $verUrls) {
             try {
