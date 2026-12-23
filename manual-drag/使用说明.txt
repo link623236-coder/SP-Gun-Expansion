@@ -1,0 +1,90 @@
+﻿============================================================
+  SP枪械扩展（SP Gun Expansion）v0.2.1 · 手动安装版（拖入即装）
+  免脚本安装（适合 Mac 转译 Windows / CrossOver / Whisky 玩家）
+  Standard Procedures 1.0.6 · 武器扩展模组
+============================================================
+
+【这是什么】
+SP枪械扩展是《Standard Procedures》（1.0.6）的武器扩展模组：在一个模组里加入四把新武器和配套玩法，
+只新增物品、脚本、模型、图标与音效，不替换原版任何武器（原版 SVD、RPD、Groza 等完全不动）：
+  · HK PSG-1 精确射手步枪（psg1 + 弹匣 magazine_psg1）
+  · SVD 1P78 光学型（svds_1p78：1P78-1 光学瞄准镜 + 加高燕尾槽底座 + 橡胶眼罩）
+  · PKM 通用机枪（pkm + 弹链盒 magazine_pkm）
+  · KS-23 泵动霰弹枪（ks23 + 三种 23×75mmR 弹药盒，模组版本 v1.8.0）
+
+本文件夹是模组的「手动安装版」：内容与「一键安装包」完全一致，只是安装方式不同 ——
+不需要运行 .bat / PowerShell，把「拖入游戏根目录」里的内容拖进游戏目录即可。
+原理：利用游戏引擎自身的散装资源加载 + override.cfg 追加四个 autoload，不改动游戏 pck 任何字节，也不覆盖 Steam 文件。
+
+【v0.2.1 更新摘要】
+· PKM 改为警匪双方刷新：
+  - 人质模式 800P 档：警方仍为 PKM / SVD（可切 1P78）/ Groza 各约 1/3；
+    匪方为 HK PSG-1 / PKM / RPD 各约 1/3（原 800 档武器照常刷新）
+  - 团队死斗 / 人质练习：匪方免费卡新增约 1/3「机枪手」（PKM），警方侧不变
+  - 竞技场：维持 PSG-1 / PKM / KS-23 / 原版 各约 1/4
+· PKM 数值调整：单发伤害提高到原伤害的 1.35 倍、全枪重 7.5 kg、800P 档售价 1000P
+· 游戏内描述文本润色（PKM / PKM 弹药 / 机枪手套装），说明文档重写
+· 其余内容（HK PSG-1 / SVD 1P78 / KS-23、SPMod 联动）不变
+
+【安装：三步】
+1. 完全退出游戏（任务管理器里不要有 Standard_Procedures.exe）。
+2. 打开本文件夹里的「拖入游戏根目录」，全选里面的全部内容：
+     override.cfg
+     mods
+     assets
+     sp_gun_ext_data
+   （Windows：Ctrl+A；Mac：Cmd+A）
+3. 把它们一起拖进游戏根目录，也就是放着 Standard_Procedures.exe 的文件夹。
+   系统提示「合并文件夹 / 替换文件」时选「合并 / 替换」。
+
+游戏根目录在哪？
+  · Steam 库里的「Standard Procedures」游戏文件夹（含 Standard_Procedures.exe 的那个）；
+  · CrossOver / Whisky：通常在该容器的 drive_c 下 Steam/steamapps/common/Standard Procedures；
+  · 不确定时：Steam 右键游戏 → 管理 → 浏览本地文件。
+
+【怎么算安装成功】
+启动游戏后，日志里应出现下面几行（人质模式 800P 档、团队死斗等购买界面也能直接看到新枪）：
+  [SpSvd1p78] v0.1.1 1P78-1 models loaded
+  [SpPkm] v0.1.1 PKM models loaded ...
+  [SpPkm] registered weapon item: pkm (recoil=4.8, mass=7.5, dmg_mult=1.35, ...)
+  [SpPsg1] v0.1.1 HK PSG-1 models loaded ...
+  [SpKs23] v1.8.0 ready (weapon_items=..., magazines=..., fails=0)
+  （三把扩展武器脚本内的日志版本号仍为 0.1.1，属正常；安装包版本见 mods/sp_gun_ext/version.txt = 0.2.1）
+
+【卸载：删掉拖进去的东西即可】
+到游戏根目录删除：
+  override.cfg
+  mods\sp_psg1\   mods\sp_pkm\   mods\sp_svd_1p78\   mods\sp_ks23\   mods\sp_gun_ext\
+  assets\textures\item\inventory_icons\ 下本模组的 54 个 icon_*.png.import
+  sp_gun_ext_data\
+（如果 assets / mods 文件夹里没有别的东西，可一并删掉。）
+删完即回到未安装状态；游戏本体 / Steam 文件 / pck 从未被改动。
+
+【注意】
+· 手动安装版与一键安装版二选一：如果已经用「一键安装.bat」装过，请先运行「一键还原.bat」再使用本版
+  （两种方式不要同时用，否则会重复注册 autoload）。
+· override.cfg 如果被别的模组占用：把本包 override.cfg 里 [autoload] 的四行手动合并进现有文件。
+· Steam 验证游戏文件完整性不会删除这些散装文件；游戏 / SPMod 更新后通常仍可用，若失效请重新拖入一次。
+· 原版（vanilla）与 SPMod 的 pck 都可以直接使用本版（不改 pck）；已装 SPMod 时本模组同样按
+  mod_id = gun_ext 注册，由房主在人质模式等待室「启用枪械扩展」开关控制。
+
+【四把新武器】
+· HK PSG-1：新武器 psg1 + 弹匣 magazine_psg1；枪重 8.0 kg、后坐力 2.2、散布 ×0.5；
+  固定约 3.5× 镜 + Mil-Dot 分划板；六段拉栓；匪方 800P 档「冷枪手」。
+· SVD 1P78：新武器 svds_1p78（原版 SVD 不动）；后坐力 3.3、散布 ×0.5；镜内视野约 2.8×；
+  「狙击手」卡片上方 ◀ ▶ 切换 标准 SVD（800P）/ 1P78 瞄具版（1000P）。
+· PKM（v0.2.1）：新武器 pkm + 弹链盒 magazine_pkm；单发伤害 ×1.35、全枪重 7.5 kg、后坐力 4.8；
+  机匣盖换弹、弹链绳索物理、6 段独立枪声；警匪双方 800P 档「机枪手」，售价 1000P。
+· KS-23（v1.8.0）：新武器 ks23 + 三种 23×75mmR 弹药盒（鹿弹 / 低致命弹 / 闪光弹）；
+  弹容固定 3 发，10 弹丸，8m 内稳定致死、8m 外快速衰减；低致命弹仅晕眩不致死；
+  闪光弹正前方 135° 锥形致盲 5s（戴防毒面具 2s）；人质 400P 档约 1/3「KS-23 霰弹枪手」。
+
+【刷新规则】
+· 人质模式 800P 档：匪方 HK PSG-1 / PKM / RPD 各约 1/3；警方 PKM / SVD（可切 1P78）/ Groza 各约 1/3；
+  PKM 与 1P78 版 SVD 卡片售价 1000P，其余 800P。
+· 人质模式 400P 档：警方约 1/3「KS-23 霰弹枪手」，其余保留原版 400P 套装。
+· 团队死斗 / 人质练习：每回合 4 张免费卡，警方侧每张约 1/3 PKM、约 1/3 KS-23、约 1/3 原版；
+  匪方侧每张约 1/3 HK PSG-1、约 1/3 PKM、约 1/3 原版；同一次刷新每种模组武器最多 1 张，双方至少保留 2 张原版卡；
+  任意阵营的 SVD 卡片可切 1P78 瞄具版。
+· 竞技场（全员匪方）：每张卡 PSG-1 / PKM / KS-23 / 原版 各约 1/4，每种模组武器最多 1 张，至少 1 张原版卡。
+· 更详细的说明见一键安装包里的「使用说明.txt」与「更新日志.txt」。

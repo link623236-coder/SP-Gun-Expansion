@@ -171,11 +171,14 @@
 【兼容性】
 · 原版 v1.0.6 / SPMod v0.6.3 / SP枪械扩展 底座：安装、启动、还原均通过；还原后条目数与 project.binary 复原。
 · 与 SP枪械扩展 共存：四套 autoload（SpSvd1p78 / SpPkm / SpPsg1 / SpKs23）同时加载，TDM 警方侧
-  PKM / KS-23 / 原版各约 1/3；竞技场由合并版统一四路（PSG-1 / PKM / KS-23 / 原版 各约 1/4）。
+  PKM / KS-23 / 原版各约 1/3，匪方侧 PSG-1 / PKM / 原版各约 1/3；竞技场由合并版统一四路（PSG-1 / PKM / KS-23 / 原版 各约 1/4）。
   人质模式 800 档（合并版 v0.1.7 起）：警方仅 PKM / SVD（可切 1P78 瞄具版）/ Groza 各约 1/3；
   匪方仅 RPD（bubenka）与 HK PSG-1 各约 1/2（原版 special_sniper 的 SVD 不再出现在匪方 800 档）。
   合并版 v0.1.8 起：带 1P78 瞄具版的 SVD 卡片售价 1000P（标准 SVD 仍 800P，切回恢复 800P）。
   合并版 v0.1.9 起：与 v0.1.8 内容相同，并同步 KS-23 v1.7.0（刷新权重修正、描述润色）；SPMod 下免费卡价格标签保持「免费」。
+  合并版 v0.2.0 起：接入 SPMod v0.6.5+ 可选模组联动接口（mod_id = gun_ext，api = 1），四个 autoload 统一启停。
+  合并版 v0.2.1 起：PKM 改为警匪双方刷新 —— 匪方 800 档改为 HK PSG-1 / PKM / RPD 各约 1/3，匪方免费卡新增约 1/3「机枪手」；
+  PKM 单发伤害 ×1.35（合并版在 ks23_bullet.gd 里对 PKM 子弹写回倍率，KS-23 自身行为不变）、全枪重 7.5 kg、售价 1000P。
 
 【文件结构】
   KS23_MOD_v1.8.0/
@@ -183,7 +186,7 @@
     _tools/common.ps1  install.ps1  restore.ps1
     payload/mods/sp_ks23/attach.gd          模组主脚本（autoload/SpKs23）
     payload/mods/sp_ks23/ks23_weapon.gd     KS-23 武器脚本（弹种队列/参数切换/闪光弹）
-    payload/mods/sp_ks23/ks23_bullet.gd     子弹脚本（默认弹 8m 外距离衰减）
+    payload/mods/sp_ks23/ks23_bullet.gd     子弹脚本（默认弹 8m 外距离衰减；合并版同时负责把 PKM 的 1.35× 伤害倍率写回子弹）
     payload/mods/sp_ks23/ks23.glb           KS-23 模型
     payload/mods/sp_ks23/shell23.glb        23mm 弹壳（黄色，默认弹）
     payload/mods/sp_ks23/shell23_gray.glb   23mm 弹壳（灰色，低致命弹）
@@ -195,7 +198,7 @@
     payload/assets/textures/item/inventory_icons/icon_*_*.png.import   新物品图标
     payload/.godot/imported/icon_*_*.ctex
     previews/                               离屏渲染预览图（游戏内实际渲染）
-  合并版（扩展包）见另一个压缩包 SP枪械扩展 v0.2.0.zip
+  合并版（扩展包）见另一个压缩包 SP枪械扩展_v0.2.1.zip
 
 【说明与限制】
 · 贴图/模型在启动时由运行时加载（GLTFDocument / Image.load_from_file），不依赖 Godot 的 .import 缓存。

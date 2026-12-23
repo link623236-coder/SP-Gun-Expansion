@@ -696,6 +696,7 @@ func _on_card_loaded(slot: int, l) -> void:
 	var scoped_now := bool(info.get("scoped", false))
 	_slot_scoped[slot] = scoped_now
 	# 价格维护：1P78 状态保留基础价 800；非 1P78 状态若上一回合残留 1000 则恢复为基础价
+	# （v0.2.1：PKM 卡片售价同为 1000P，由 SpPkm 维护，这里识别到 PKM 卡片时只记基础价、不动它的 1000P）
 	var raw_cost := int(l.get("cost")) if (l != null and l.get("cost") != null) else 0
 	if scoped_now:
 		if raw_cost == SCOPED_PRICE:
@@ -704,10 +705,17 @@ func _on_card_loaded(slot: int, l) -> void:
 			_slot_base_cost[slot] = raw_cost
 		_apply_variant_price(slot, true)
 	else:
-		if raw_cost == SCOPED_PRICE:
-			raw_cost = int(_slot_base_cost.get(slot, _default_base_price()))
-			_set_listing_cost(l, raw_cost)
-		_slot_base_cost[slot] = raw_cost
+		var prim := ""
+		var nrm = info.get("normal", null)
+		if nrm is Dictionary and (nrm as Dictionary).has(0) and (nrm as Dictionary)[0] is Array and ((nrm as Dictionary)[0] as Array).size() > 0:
+			prim = String(((nrm as Dictionary)[0] as Array)[0])
+		if prim == "pkm":
+			_slot_base_cost[slot] = _default_base_price()
+		else:
+			if raw_cost == SCOPED_PRICE:
+				raw_cost = int(_slot_base_cost.get(slot, _default_base_price()))
+				_set_listing_cost(l, raw_cost)
+			_slot_base_cost[slot] = raw_cost
 	if bool(info.get("is_sniper", false)):
 		print("[SpSvd1p78] buy menu: SVD kit detected in slot ", slot, " (", String(info.get("kit_name", "")), ")")
 

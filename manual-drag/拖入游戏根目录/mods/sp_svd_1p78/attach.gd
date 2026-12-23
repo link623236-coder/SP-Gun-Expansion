@@ -47,7 +47,7 @@ const MOD_VERSION := "0.1.1"
 # ---- new scoped SVD item (registered at runtime as a packed copy of weapon_svds.tscn) ----
 const SCOPED_ID := "svds_1p78"
 const SCOPED_INVENTORY_NAME := "SVD 1P78"
-const SCOPED_DESC := "加装 1P78-1 光学瞄准镜的德拉贡诺夫狙击步枪。"
+const SCOPED_DESC := "加装了 1P78-1 光学瞄准镜的德拉贡诺夫狙击步枪。"
 # NOTE: no extra_description on purpose - the held-item HUD must not list attachment names.
 const TEAM_POLICE := 2
 const KIT_LISTING_NAMES := ["kit_listing", "kit_listing2", "kit_listing3", "kit_listing4"]
@@ -63,7 +63,9 @@ var _reticle_tex: Texture2D = null
 var _rigs: Array = []
 var _globals: Node = null          # 缓存 /root/Globals、/root/Network，避免每帧节点查找
 var _net: Node = null
+const SCOPED_PRICE := 1000         # 带 1P78 瞄具版的 SVD 在 800P 档卡片上的售价
 var _ui_key: String = ""           # 上次应用到切换条/配件面板的状态签名（未变化时不重复写 UI）
+var _slot_base_cost: Dictionary = {}  # slot -> 标准 SVD 时该卡的基础价格（800 或免费模式 0）；1P78 版在 800 档时售价 SCOPED_PRICE
 
 # ---- buy-menu kit variant UI / state ----
 var _gm: Node = null
@@ -79,6 +81,8 @@ var _attach_panel: Control = null
 var _attach_title: Label = null
 var _attach_body: Label = null
 var _ui_slot: int = -1
+var _ui_orig: Vector2 = Vector2.ZERO   # 构建 UI 时卡片的 original_position（卡片被缩放/移动后据此重建）
+var _ui_scale: float = 1.0            # 构建 UI 时卡片的 scale
 var _slot_info: Dictionary = {}        # slot -> {is_sniper, normal, scoped, kit_name, kit_desc, color}
 var _slot_scoped: Dictionary = {}      # slot -> bool (current variant state, host-authoritative)
 var _external_sig: Dictionary = {}     # slot -> last card signature seen (game-driven load_kit)
@@ -94,18 +98,65 @@ func _ready() -> void:
 		print("[SpSvd1p78] ERROR: failed to load models, scope=", _scope_tpl != null, " mount=", _mount_tpl != null)
 		return
 	_load_scope_rig_templates()
+	set_process(false)   # 默认休眠：等 SPMod 回调 / 无 SPMod 时由 _activate() 打开
+	_spmod_setup()
+
+
+# SPMod 回调 true 时启用：注册 svds_1p78、开始扫描/挂接瞄具与购买菜单
+func _activate() -> void:
+	if _mod_active:
+		return
+	_mod_active = true
 	_register_scoped_item()
 	print("[SpSvd1p78] v%s 1P78-1 models loaded" % MOD_VERSION)
 	set_process(true)
 	var tree := get_tree()
-	if tree:
+	if tree == null:
+		return
+	if not tree.node_added.is_connected(_on_node_added):
 		tree.node_added.connect(_on_node_added)
-		_scan(tree.root)
-	# safety net: re-scan a few times shortly after startup (covers nodes added before signals settle)
+	_scan(tree.root)
+	# safety net: re-scan a few times shortly after activation (covers nodes added before signals settle)
 	for i in 5:
 		await tree.create_timer(0.5).timeout
-		if is_inside_tree():
-			_scan(tree.root)
+		if not is_inside_tree() or not _mod_active:
+			return
+		_scan(tree.root)
+
+
+# SPMod 回调 false 时休眠：撤销注册与 UI，恢复成「没有装」的状态
+func _deactivate() -> void:
+	if not _mod_active:
+		return
+	_mod_active = false
+	set_process(false)
+	var tree := get_tree()
+	if tree != null and tree.node_added.is_connected(_on_node_added):
+		tree.node_added.disconnect(_on_node_added)
+	var g := _globals if (_globals != null and is_instance_valid(_globals)) else get_node_or_null("/root/Globals")
+	if g != null:
+		var ol = g.get("object_list")
+		if ol != null and ol is Dictionary:
+			(ol as Dictionary).erase(SCOPED_ID)
+	_reset_buy_menu_state()
+	for rig in _rigs:
+		var w = rig.get("weapon")
+		if w != null and is_instance_valid(w):
+			if w.has_meta("sp_1p78_orig_recoil"):
+				w.set("recoil", float(w.get_meta("sp_1p78_orig_recoil")))
+			if w.has_meta("sp_1p78_orig_spread"):
+				w.set("bullet_spread", float(w.get_meta("sp_1p78_orig_spread")))
+			if w.has_meta("sp_1p78_orig_grip"):
+				w.set("grip_strength", float(w.get_meta("sp_1p78_orig_grip")))
+			if w.has_meta("sp_1p78_attached"):
+				w.remove_meta("sp_1p78_attached")
+		var sv = rig.get("sv")
+		if sv != null and is_instance_valid(sv):
+			var holder = (sv as Node).get_parent()
+			if holder != null and is_instance_valid(holder):
+				holder.queue_free()
+	_rigs.clear()
+	print("[SpSvd1p78] deactivated (dormant)")
 
 # Register the new scoped SVD item: a packed copy of the vanilla weapon_svds.tscn with its own id / name / description
 # (and its own inventory icon resolved by Globals.get_item_inventory_icon -> icon_svds_1p78_*.png).
@@ -176,7 +227,7 @@ func _scan(n: Node) -> void:
 		_scan(c)
 
 func _on_node_added(node: Node) -> void:
-	if node == null:
+	if node == null or not _mod_active:
 		return
 	if not (node is Node3D):
 		return
@@ -264,7 +315,7 @@ func _skel_xf(weapon_frame_pos: Vector3) -> Transform3D:
 	return Transform3D(b, b * weapon_frame_pos)
 
 func _try_attach(weapon: Node) -> void:
-	if weapon == null or not is_instance_valid(weapon):
+	if weapon == null or not is_instance_valid(weapon) or not _mod_active:
 		return
 	if weapon.has_meta("sp_1p78_attached"):
 		return
@@ -417,6 +468,8 @@ func _attach_scope_view(weapon: Node, skel: Skeleton3D, holder: Node3D) -> void:
 # Keep the scope camera lit like the player's camera: copy its environment and (auto-exposure) attributes, then
 # layer the near-field depth of field on top.
 func _process(_delta: float) -> void:
+	if not _mod_active:
+		return
 	# scope-view rig: only shown/rendered while the local player holds the scoped weapon; camera follows the gun,
 	# environment/auto-exposure attributes are copied from the player camera
 	if not _rigs.is_empty():
@@ -487,6 +540,7 @@ func _poll_buy_menu() -> void:
 		_listings.clear()
 		_slot_info.clear()
 		_slot_scoped.clear()
+		_slot_base_cost.clear()
 		_external_sig.clear()
 		_skip_sig_once.clear()
 		_ui_slot = -1
@@ -527,6 +581,15 @@ func _poll_buy_menu() -> void:
 		_ui_slot = sniper_slot
 		_rebuild_ui()
 	if _ui_slot >= 0:
+		# 卡片被商店布局缩放/移动（SpKs23 统一缩卡）时重建 UI 以跟随新位置与宽度
+		var lu = _listings[_ui_slot] if _ui_slot < _listings.size() else null
+		if lu != null and is_instance_valid(lu):
+			var o = lu.get("original_position")
+			var sc := 1.0
+			if lu is Control:
+				sc = (lu as Control).scale.x
+			if (o != null and o is Vector2 and not (o as Vector2).is_equal_approx(_ui_orig)) or absf(sc - _ui_scale) > 0.001:
+				_rebuild_ui()
 		_update_variant_ui()
 
 func _reset_buy_menu_state() -> void:
@@ -538,6 +601,7 @@ func _reset_buy_menu_state() -> void:
 	_listings.clear()
 	_slot_info.clear()
 	_slot_scoped.clear()
+	_slot_base_cost.clear()
 	_external_sig.clear()
 	_skip_sig_once.clear()
 	_ui_slot = -1
@@ -629,6 +693,29 @@ func _on_card_loaded(slot: int, l) -> void:
 	_slot_scoped[slot] = false
 	var info := _parse_listing(l)
 	_slot_info[slot] = info
+	var scoped_now := bool(info.get("scoped", false))
+	_slot_scoped[slot] = scoped_now
+	# 价格维护：1P78 状态保留基础价 800；非 1P78 状态若上一回合残留 1000 则恢复为基础价
+	# （v0.2.1：PKM 卡片售价同为 1000P，由 SpPkm 维护，这里识别到 PKM 卡片时只记基础价、不动它的 1000P）
+	var raw_cost := int(l.get("cost")) if (l != null and l.get("cost") != null) else 0
+	if scoped_now:
+		if raw_cost == SCOPED_PRICE:
+			_slot_base_cost[slot] = 800
+		elif not _slot_base_cost.has(slot):
+			_slot_base_cost[slot] = raw_cost
+		_apply_variant_price(slot, true)
+	else:
+		var prim := ""
+		var nrm = info.get("normal", null)
+		if nrm is Dictionary and (nrm as Dictionary).has(0) and (nrm as Dictionary)[0] is Array and ((nrm as Dictionary)[0] as Array).size() > 0:
+			prim = String(((nrm as Dictionary)[0] as Array)[0])
+		if prim == "pkm":
+			_slot_base_cost[slot] = _default_base_price()
+		else:
+			if raw_cost == SCOPED_PRICE:
+				raw_cost = int(_slot_base_cost.get(slot, _default_base_price()))
+				_set_listing_cost(l, raw_cost)
+			_slot_base_cost[slot] = raw_cost
 	if bool(info.get("is_sniper", false)):
 		print("[SpSvd1p78] buy menu: SVD kit detected in slot ", slot, " (", String(info.get("kit_name", "")), ")")
 
@@ -659,18 +746,22 @@ func _parse_listing(l) -> Dictionary:
 	for k in s_mags:
 		normal[2].append(s_mag_id)
 	normal[3] = others
+	var scoped_now := (p_id == SCOPED_ID)
+	var is_sniper := (p_id == "svds" or scoped_now)
 	var scoped: Dictionary = normal.duplicate(true)
-	var is_sniper := (p_id == "svds")
 	if is_sniper:
+		# 标准状态的主武器固定为原版 svds（从 1P78 状态刷新来时 normal 也要是标准 SVD）
+		normal[0][0] = "svds"
 		scoped[0][0] = SCOPED_ID
 	var col := Color.WHITE
 	var banner = l.get("desc_banner")
 	if banner != null and is_instance_valid(banner):
 		col = (banner as ColorRect).color
 	info["is_sniper"] = is_sniper
+	info["scoped"] = scoped_now
 	info["normal"] = normal
-	info["scoped"] = scoped
-	info["kit_name"] = String(l.get("loaded_kit_name"))
+	info["scoped_loadout"] = scoped
+	info["kit_name"] = String(l.get("loaded_kit_name")).replace(" · 1P78", "")
 	info["kit_desc"] = String(l.get("loaded_kit_desc"))
 	info["color"] = col
 	return info
@@ -678,7 +769,11 @@ func _parse_listing(l) -> Dictionary:
 # ---- UI ----
 func _rebuild_ui() -> void:
 	if _ui_layer != null and is_instance_valid(_ui_layer):
-		_ui_layer.queue_free()
+		var old_layer: Node = _ui_layer
+		# 先摘下再释放：旧箭头立即离开场景树，不会在释放过程中触发 hover 回调
+		if old_layer.get_parent() != null:
+			old_layer.get_parent().remove_child(old_layer)
+		old_layer.queue_free()
 	_ui_layer = null
 	_arrow_bar = null
 	_arrow_l = null
@@ -688,6 +783,8 @@ func _rebuild_ui() -> void:
 	_attach_title = null
 	_attach_body = null
 	_ui_key = ""
+	_ui_orig = Vector2.ZERO
+	_ui_scale = 1.0
 	if _ui_slot < 0 or _panel == null or not is_instance_valid(_panel):
 		return
 	if _ui_slot >= _listings.size():
@@ -699,6 +796,10 @@ func _rebuild_ui() -> void:
 	if not bool(info.get("is_sniper", false)):
 		return
 	var orig: Vector2 = l.get("original_position")
+	var card_scale := 1.0
+	if l is Control:
+		card_scale = (l as Control).scale.x
+	var card_w: float = 232.0 * card_scale
 	var x := orig.x
 	var y := orig.y
 	var col: Color = info.get("color", Color.WHITE)
@@ -714,60 +815,63 @@ func _rebuild_ui() -> void:
 	var bar := ColorRect.new()
 	bar.name = "ArrowBar"
 	bar.color = Color(0.04, 0.04, 0.045, 0.86)
+	var arrow_sz := Vector2(34.0, 28.0)
 	bar.position = Vector2(x, y - 46.0)
-	bar.size = Vector2(232.0, 38.0)
+	bar.size = Vector2(card_w, 38.0)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(bar)
 	_arrow_bar = bar
-	_arrow_l = _make_arrow_button(-1, Vector2(4.0, 3.0), Vector2(38.0, 32.0))
-	_arrow_r = _make_arrow_button(1, Vector2(232.0 - 42.0, 3.0), Vector2(38.0, 32.0))
+	_arrow_l = _make_arrow_button(-1, Vector2(4.0, 5.0), arrow_sz)
+	_arrow_r = _make_arrow_button(1, Vector2(card_w - 38.0, 5.0), arrow_sz)
 	bar.add_child(_arrow_l)
 	bar.add_child(_arrow_r)
 	_arrow_l.pressed.connect(_on_arrow_pressed.bind(-1))
 	_arrow_r.pressed.connect(_on_arrow_pressed.bind(1))
 	_state_lbl = Label.new()
 	_state_lbl.name = "VariantLabel"
-	_state_lbl.position = Vector2(44.0, 3.0)
-	_state_lbl.size = Vector2(144.0, 32.0)
+	_state_lbl.position = Vector2(40.0, 4.0)
+	_state_lbl.size = Vector2(card_w - 80.0, 30.0)
 	_state_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_state_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_state_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_state_lbl.add_theme_font_size_override("font_size", 17)
+	_state_lbl.add_theme_font_size_override("font_size", 15)
 	bar.add_child(_state_lbl)
 
 	# ---- attachments panel below the card (inside the description area, under the game's back/continue buttons) ----
 	var ap := ColorRect.new()
 	ap.name = "AttachmentsPanel"
 	ap.color = Color(0.04, 0.04, 0.045, 0.78)
-	ap.position = Vector2(x, 536.0)
-	ap.size = Vector2(232.0, 152.0)
+	ap.position = Vector2(x, y + 368.0 * card_scale + 8.0)
+	ap.size = Vector2(card_w, 140.0)
 	ap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(ap)
 	_attach_panel = ap
 	var accent := ColorRect.new()
 	accent.color = col
 	accent.position = Vector2(0.0, 0.0)
-	accent.size = Vector2(232.0, 4.0)
+	accent.size = Vector2(card_w, 4.0)
 	accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ap.add_child(accent)
 	_attach_title = Label.new()
-	_attach_title.position = Vector2(12.0, 8.0)
-	_attach_title.size = Vector2(208.0, 24.0)
-	_attach_title.add_theme_font_size_override("font_size", 18)
+	_attach_title.position = Vector2(10.0, 8.0)
+	_attach_title.size = Vector2(card_w - 20.0, 24.0)
+	_attach_title.add_theme_font_size_override("font_size", 16)
 	_attach_title.modulate = col.lightened(0.35)
 	ap.add_child(_attach_title)
 	var sep := ColorRect.new()
 	sep.color = Color(1, 1, 1, 0.14)
-	sep.position = Vector2(12.0, 34.0)
-	sep.size = Vector2(208.0, 1.0)
+	sep.position = Vector2(10.0, 34.0)
+	sep.size = Vector2(card_w - 20.0, 1.0)
 	sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ap.add_child(sep)
 	_attach_body = Label.new()
-	_attach_body.position = Vector2(12.0, 40.0)
-	_attach_body.size = Vector2(208.0, 104.0)
+	_attach_body.position = Vector2(10.0, 40.0)
+	_attach_body.size = Vector2(card_w - 20.0, 94.0)
 	_attach_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_attach_body.add_theme_font_size_override("font_size", 15)
+	_attach_body.add_theme_font_size_override("font_size", 13)
 	ap.add_child(_attach_body)
+	_ui_orig = orig
+	_ui_scale = card_scale
 	_refresh_ui_texts()
 
 func _make_arrow_button(dir: int, pos: Vector2, sz: Vector2) -> Button:
@@ -800,8 +904,9 @@ func _make_arrow_button(dir: int, pos: Vector2, sz: Vector2) -> Button:
 	glyph.size = sz
 	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(glyph)
-	b.mouse_entered.connect(func(): glyph.col = Color(1.0, 0.93, 0.6, 1.0); glyph.queue_redraw())
-	b.mouse_exited.connect(func(): glyph.col = Color(1.0, 1.0, 1.0, 0.95); glyph.queue_redraw())
+	# 直接连到 glyph 的方法（不使用捕获 glyph 的 lambda），glyph 释放时连接自动断开，避免崩溃
+	b.mouse_entered.connect(glyph.set_hover.bind(true))
+	b.mouse_exited.connect(glyph.set_hover.bind(false))
 	return b
 
 func _local_team() -> int:
@@ -935,6 +1040,44 @@ func _apply_variant_card(slot: int, loadout: Dictionary, kit_name: String, kit_d
 		return
 	_skip_sig_once[slot] = true
 	l.call("load_kit", loadout, kit_name, kit_desc, kit_color)
+	# 带 1P78 瞄具版价格 1000P；标准 SVD 保持基础价
+	_apply_variant_price(slot, bool(_slot_scoped.get(slot, false)))
+
+
+func _default_base_price() -> int:
+	# 免费模式（tdm / 练习 / 竞技场）卡价为 0；人质模式 800 档为 800
+	return 0 if _is_free_mode() else 800
+
+
+func _slot_base(slot: int) -> int:
+	if _slot_base_cost.has(slot):
+		return int(_slot_base_cost[slot])
+	return _default_base_price()
+
+
+## 设置卡片价格与显示文本（kit_listing 的 cost 变量 + price_label；原版 RPC_select_kit 用 cost 扣费）
+func _set_listing_cost(l, price: int) -> void:
+	if l == null or not is_instance_valid(l):
+		return
+	l.set("cost", price)
+	var pl = l.get("price_label")
+	if pl == null or not is_instance_valid(pl):
+		pl = l.get_node_or_null("bg/price_banner/price_label")
+	if pl != null and is_instance_valid(pl) and pl is Label:
+		if price == 0:
+			# 原版显示 "FREE"，SPMod 汉化后显示 "免费"：沿用卡片当前文案，不把 "免费" 改成 "FREE"
+			(pl as Label).text = "免费" if (pl as Label).text == "免费" else "FREE"
+		else:
+			(pl as Label).text = "%sP" % price
+
+
+func _apply_variant_price(slot: int, scoped: bool) -> void:
+	var l = _listing_node(slot)
+	if l == null:
+		return
+	var base := _slot_base(slot)
+	var price := (SCOPED_PRICE if (scoped and base == 800) else base)
+	_set_listing_cost(l, price)
 
 
 func RPC_sp1p78_set_variant(remote_id: int, slot: int, scoped: bool) -> void:
@@ -983,6 +1126,16 @@ func RPC_sp1p78_set_variant(remote_id: int, slot: int, scoped: bool) -> void:
 		(pair as Array)[1] = lo
 	(los as Dictionary)[slot] = pair
 	_slot_scoped[slot] = scoped
+	# 价格：无论主机本地是哪个阵营都要把该卡 cost 更新（主机的 RPC_select_kit 按它扣费）；
+	# 若主机本地不是该阵营，则不改主机自己（另一阵营）卡片上显示的价格文本
+	var lprice = _listing_node(slot)
+	if lprice != null:
+		var base_p := _slot_base(slot)
+		var price := (SCOPED_PRICE if (scoped and base_p == 800) else base_p)
+		if _local_team() == team:
+			_set_listing_cost(lprice, price)
+		else:
+			lprice.set("cost", price)
 	var meta := _card_meta(slot, scoped)
 	if _local_team() == team:
 		_apply_variant_card(slot, lo, String(meta.name), String(meta.desc), meta.color)
@@ -1010,6 +1163,9 @@ func RPC_sp1p78_variant_state(remote_id: int, slot: int, team: int, scoped: bool
 class ArrowGlyph extends Control:
 	var dir: int = 1
 	var col: Color = Color(1, 1, 1, 0.95)
+	func set_hover(on: bool) -> void:
+		col = Color(1.0, 0.93, 0.6, 1.0) if on else Color(1.0, 1.0, 1.0, 0.95)
+		queue_redraw()
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
@@ -1023,3 +1179,51 @@ class ArrowGlyph extends Control:
 		else:
 			pts = PackedVector2Array([Vector2(cx - hw, cy - hh), Vector2(cx - hw, cy + hh), Vector2(cx + hw, cy)])
 		draw_colored_polygon(pts, col)
+
+
+# ====================================================================================================
+# SPMod v0.6.5+ 可选模组联动（api = 1）
+#   · 没有 /root/Globals/SPMod：独立运行，直接启用（与旧版行为一致）。
+#   · 存在 SPMod：注册 mod_id="gun_ext"（版本号读 res://mods/sp_gun_ext/version.txt，独立包兜底读 sp_ks23/version.txt），
+#     默认休眠，等 SPMod 通过回调下发 true/false 再 _activate() / _deactivate()。
+# ====================================================================================================
+const SP_OPTIONAL_ID := "gun_ext"
+const SP_OPTIONAL_API := 1
+var _spmod: Node = null
+var _spmod_active: bool = false
+var _spmod_initialized: bool = false
+var _mod_active: bool = false
+
+func _spmod_setup() -> void:
+	_spmod = get_node_or_null("/root/Globals/SPMod")
+	if _spmod == null or not _spmod.has_method("spmod_register_optional_mod"):
+		# 没有 SPMod，或 SPMod 版本过旧（< v0.6.5，尚无 spmod_register_optional_mod 接口）：保持原本的独立运行行为，直接启用
+		_set_mod_active(true)
+		return
+	var ok: bool = _spmod.call("spmod_register_optional_mod", SP_OPTIONAL_ID, _read_own_version(), SP_OPTIONAL_API, Callable(self, "_on_spmod_active"))
+	if not ok:
+		_set_mod_active(false)
+
+func _on_spmod_active(active: bool) -> void:
+	_set_mod_active(active)
+
+func _set_mod_active(active: bool) -> void:
+	if active == _spmod_active and _spmod_initialized:
+		return
+	_spmod_active = active
+	_spmod_initialized = true
+	if active:
+		_activate()
+	else:
+		_deactivate()
+
+func _read_own_version() -> String:
+	for p in ["res://mods/sp_gun_ext/version.txt", "res://mods/sp_ks23/version.txt"]:
+		if FileAccess.file_exists(p):
+			var f: FileAccess = FileAccess.open(p, FileAccess.READ)
+			if f != null:
+				var line: String = f.get_line().strip_edges()
+				f.close()
+				if line != "":
+					return line
+	return "0.2.0"

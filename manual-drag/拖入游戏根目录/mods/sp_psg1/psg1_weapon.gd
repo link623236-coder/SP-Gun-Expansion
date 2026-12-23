@@ -15,6 +15,14 @@ extends "res://objects/items/weapons/weapon_standard.gd"
 @export var rack_return_time: float = 0.22   # 复进行程（副手随拉机柄前推）
 
 
+func _restore_holding_offset() -> void:
+	holding_aim_offset = holding_offset
+
+
+func _restore_saved_offset(v) -> void:
+	holding_aim_offset = v
+
+
 func RPC_secondary_action_sequence(_remote_id: int, off_arm_path: String, magazine_path: String) -> void:
 	var off_arm = get_node_or_null(off_arm_path)
 	if off_arm == null:
@@ -34,7 +42,7 @@ func RPC_secondary_action_sequence(_remote_id: int, off_arm_path: String, magazi
 	can_chamber_round = false
 	var total: float = rack_grip_time + rack_grip_hold + rack_pull_time + rack_back_hold + rack_return_time
 	off_arm.human.player.start_input_queue_cooldown(total + 0.2)
-	off_arm.queue_action_callback(func(): holding_aim_offset = holding_offset)
+	off_arm.queue_action_callback(_restore_holding_offset)
 	off_arm.queue_action_travel(rack_front, rack_grip_time)
 	off_arm.queue_action_match(rack_front, rack_grip_hold)
 	off_arm.queue_action_callback(_psg1_rack_pull.bind(magazine))
@@ -42,7 +50,7 @@ func RPC_secondary_action_sequence(_remote_id: int, off_arm_path: String, magazi
 	off_arm.queue_action_match(rack_back, rack_back_hold)
 	off_arm.queue_action_callback(_psg1_rack_release.bind(magazine))
 	off_arm.queue_action_travel(rack_front, rack_return_time)
-	off_arm.queue_action_callback(func(): holding_aim_offset = saved_offset)
+	off_arm.queue_action_callback(_restore_saved_offset.bind(saved_offset))
 
 
 ## 后拉开始：金属后拉声（空弹匣时改为空仓声）+ 枪机/拉机柄后移动画（EASE_IN，越拉越快）

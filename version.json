@@ -1,7 +1,7 @@
 {
- "version": "0.1.1",
- "asset_url": "https://github.com/link623236-coder/SP-Gun-Expansion/releases/download/v0.1.1/SPGunExpansion_AllInOne_v0.1.1.zip",
- "drag_url": "https://github.com/link623236-coder/SP-Gun-Expansion/releases/download/v0.1.1/SPGunExpansion_DragEdition_v0.1.1.zip",
- "notes": "SP枪械扩展 v0.1.1：团队死斗/竞技场/人质练习购买刷新适配；修复持握抖枪；版本检测与覆盖升级；GitHub 热检测更新；新增免脚本手动拖入版",
- "zip_md5": "767f6d71bc63e18c322a67dc6246c7da"
+ "version": "0.2.1",
+ "asset_url": "https://github.com/link623236-coder/SP-Gun-Expansion/releases/download/v0.2.1/SPGunExpansion_AllInOne_v0.2.1.zip",
+ "drag_url": "https://github.com/link623236-coder/SP-Gun-Expansion/releases/download/v0.2.1/SPGunExpansion_DragEdition_v0.2.1.zip",
+ "notes": "SP枪械扩展 v0.2.1：PKM 改为警匪双方刷新；单发伤害 ×1.35、全枪重 7.5 kg、售价 1000P；描述文本润色；新增免脚本手动安装版",
+ "zip_md5": "1cd5ee4db962492d0e196568475a7b01"
 }

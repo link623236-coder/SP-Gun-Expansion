@@ -12,8 +12,14 @@ extends Node
 ##   2. 新物品的网格换成用户提供的低模 PKM（pkm.glb 枪身 + pkm_cover.glb 机匣盖 + pkm_mag.glb 弹链盒）
 ##   3. 机匣盖：pkm_cover.glb 单独挂在枪身网格下，随 anim_slide_manager 的 parameters/cover/blend_position
 ##      绕前端铰链翻开（与 RPD 的 is_cover_raised / RPC_toggle_cover / 换弹流程一致）
-##   4. 购买界面：800P 档（人质模式最高档）警方侧纯随机刷新 —— 主机每次刷新时按概率把警方侧换成 PKM 套装，
-##      并广播给警方客户端；不提供手动切换，匪帮侧与其他档位不变
+##   4. 购买界面（v0.2.1 起警匪双方刷新）：
+##      - 人质模式 800P 档（kit_listing4）：警方侧维持 PKM / SVD（可切 1P78）/ Groza 各约 1/3；
+##        匪方侧由 SpPsg1 统一掷骰，奖池为 HK PSG-1 / PKM / RPD 各约 1/3，命中 PKM 时回调本脚本 sp_bandit_apply_800；
+##      - 团队死斗 / 人质练习免费卡：警方侧 PKM 约 1/3（其余与 KS-23 平分），匪方侧 PKM 约 1/3（其余与 PSG-1 平分）；
+##      - 竞技场：由 SpPsg1 统一四路掷骰（PSG-1 / PKM / KS-23 / 原版 各约 1/4）；
+##      - 卡片售价：800 档 PKM 卡片显示 1000P（cost=1000，原版 RPC_select_kit 按 cost 扣费）；免费卡保持免费
+##   5. 数值（v0.2.1）：单发伤害 = 原 PKM 实际伤害 × 1.35（武器 bullet_damage_multiplier = 1.35，
+##      由 ks23_bullet.gd 在子弹侧生效——原版 bullet.trigger() 不写回该倍率）；枪重 mass = 7.5 kg
 
 const GUN_GLB := "res://mods/sp_pkm/pkm.glb"
 const HANDLE_GLB := "res://mods/sp_pkm/pkm_handle.glb"        # 拉机柄 + 拉机杆（随枪机后坐/复进平移）
@@ -34,12 +40,19 @@ const BASE_WEAPON_SCENE := "res://objects/items/weapons/weapon_bubenka.tscn"
 const BASE_MAG_SCENE := "res://objects/items/magazines/magazine_bubenka.tscn"
 
 const PKM_NAME := "PKM"
-const PKM_DESC := "发射 7.62×54mmR 弹药的弹链供弹通用机枪。"
+const PKM_DESC := "发射 7.62×54mmR 弹药的弹链供弹通用机枪，全枪重 7.5 kg。"
 const MAG_NAME := "PKM 弹药"
-const MAG_DESC := "PKM 通用机枪的弹链盒。"
+const MAG_DESC := "PKM 通用机枪的 100 发弹链盒。"
 
 ## 后坐力：RPD 原值 8.0，PKM 更小（用户要求「后坐力改小一点」）
 const RECOIL_SCALE := 0.6
+
+## 单发伤害（v0.2.1）：原版 bullet.trigger() 不写回 new_damage_multiplier（武器上的 bullet_damage_multiplier 实际不生效，
+## 原版 RPD 的 1.2 也从未参与结算），所以 PKM 原先的实际单发伤害 = RPD 同款弹道（等效倍率 1.0）。
+## 现在把武器倍率设为 1.35 并由 ks23_bullet.gd 落到 PKM 子弹上：实际单发伤害 = 原伤害 × 1.35。
+const DAMAGE_SCALE := 1.35
+## 枪重（v0.2.1）：物品重量 / 离手物理质量 7.5 kg；持握物理质量沿用原版 RPD 的 carry_mass（3.0 kg，重武器上限，避免握持抖动）
+const PKM_MASS := 7.5
 
 ## 第一人称持枪姿势：不瞄准时（站立不动 / 走路 / 奔跑）统一采用原版 RPD 的 holding_offset (0.02,-0.27,0.2)，
 ## 即枪身压得较低、只露出枪管前段（用户要求：站立不动不瞄准时改成和奔跑一样的视角，和原版 RPD 一致）；
@@ -106,13 +119,15 @@ const BELT_GRAVITY := 9.8
 const BELT_ROPE_DAMP := 0.985     # 每物理步速度衰减
 const BELT_ROPE_ITER := 4         # 距离约束迭代次数
 
-## 800P 档位（人质模式 / 购买界面最高档，kit_listing4 cost=800）：警方侧随机刷新时加入 PKM 套装
-## 原版 800 档奖池为 special_commander / special_sniper，各 1/2；这里让 PKM 以同等机会加入随机：
-## 主机在每次 800 档刷新时以 PKM_800_CHANCE 概率把警方侧换成 PKM 套装（原版两套概率随之各变为 1/3）
+## 800P 档位（人质模式 / 购买界面最高档，kit_listing4 cost=800）：
+## 警方侧：主机在每次 800 档刷新时以 PKM_800_CHANCE 概率把警方侧换成 PKM 套装（原版两套概率随之各变为 1/3）；
+## 匪方侧（v0.2.1）：由 SpPsg1 掷骰（HK PSG-1 / PKM / RPD 各约 1/3），命中 PKM 时回调 sp_bandit_apply_800；
+## 卡片售价（v0.2.1）：PKM 卡片 1000P（PKM_PRICE），其余 800 档卡片仍为 800P
 const PKM_800_COST := 800
+const PKM_PRICE := 1000
 const PKM_800_CHANCE := 1.0 / 3.0
 const PKM_KIT_NAME := "机枪手"
-const PKM_KIT_DESC := "配备 PKM 通用机枪的重火力套装。"
+const PKM_KIT_DESC := "以 PKM 通用机枪为主武器的重火力压制套装。"
 const PKM_KIT_MAGS := 2
 const MOD_VERSION := "0.1.1"
 
@@ -446,6 +461,10 @@ func _register_weapon(d: Dictionary) -> void:
 		ip.set("title", PKM_NAME)   # 地上/桌面物品标签显示 PKM（原场景里写死为 RPD）
 	inst.set("recoil", float(inst.get("recoil")) * RECOIL_SCALE)
 	var new_recoil := float(inst.get("recoil"))
+	# 单发伤害 ×1.35（实际结算倍率；原版 RPD 场景里的 1.2 从未生效，见 DAMAGE_SCALE 注释）
+	inst.set("bullet_damage_multiplier", DAMAGE_SCALE)
+	# 枪重 7.5 kg（物品重量 / 离手物理质量；carry_mass 保持 RPD 原值 3.0）
+	inst.set("mass", PKM_MASS)
 	if _muzzle_effect_ok:
 		inst.set("muzzle_flash_effect", PKM_MUZZLE_EFFECT)
 	inst.set("holding_offset", HOLD_OFFSET)
@@ -471,7 +490,7 @@ func _register_weapon(d: Dictionary) -> void:
 		return
 	d[PKM_ID] = ps
 	var fx_name := PKM_MUZZLE_EFFECT if _muzzle_effect_ok else "muzzle_flash_bubenka"
-	print("[SpPkm] registered weapon item: %s (recoil=%s, muzzle_effect=%s, script=%s)" % [PKM_ID, str(new_recoil), fx_name, sname])
+	print("[SpPkm] registered weapon item: %s (recoil=%s, mass=%s, dmg_mult=%s, muzzle_effect=%s, script=%s)" % [PKM_ID, str(new_recoil), str(PKM_MASS), str(DAMAGE_SCALE), fx_name, sname])
 
 
 func _register_magazine(d: Dictionary) -> void:
@@ -995,24 +1014,24 @@ func _listing_color(l) -> Color:
 	return Color.WHITE
 
 
-## 以本次警方 800 档套装为底：主武器换成 PKM、主武器弹药换成 PKM_KIT_MAGS 个弹链盒；副武器/其弹药/道具不变
-func _build_police_pkm_loadout(pol: Dictionary) -> Dictionary:
+## 以本次原始套装为底：主武器换成 PKM、主武器弹药换成 PKM_KIT_MAGS 个弹链盒；副武器/其弹药/道具不变
+func _build_pkm_loadout(base_lo: Dictionary) -> Dictionary:
 	var out := {}
 	var secondary := ""
-	if pol.has(0) and pol[0] is Array and (pol[0] as Array).size() > 1:
-		secondary = String((pol[0] as Array)[1])
+	if base_lo.has(0) and base_lo[0] is Array and (base_lo[0] as Array).size() > 1:
+		secondary = String((base_lo[0] as Array)[1])
 	out[0] = [PKM_ID, secondary]
 	var mags: Array = []
 	for i in PKM_KIT_MAGS:
 		mags.append(MAG_ID)
 	out[1] = mags
 	var s2: Array = []
-	if pol.has(2) and pol[2] is Array:
-		s2 = (pol[2] as Array).duplicate()
+	if base_lo.has(2) and base_lo[2] is Array:
+		s2 = (base_lo[2] as Array).duplicate()
 	out[2] = s2
 	var s3: Array = []
-	if pol.has(3) and pol[3] is Array:
-		s3 = (pol[3] as Array).duplicate()
+	if base_lo.has(3) and base_lo[3] is Array:
+		s3 = (base_lo[3] as Array).duplicate()
 	out[3] = s3
 	return out
 
@@ -1040,8 +1059,8 @@ func _poll_host_roll_800(gm) -> void:
 	if l4 == null:
 		return
 	var cost_v = l4.get("cost")
-	# 800 档卡在警方切成 1P78 瞄具版 SVD 时价格为 1000，仍视为 800 档
-	if cost_v == null or (int(cost_v) != PKM_800_COST and int(cost_v) != 1000):
+	# 800 档卡在警方切成 1P78 瞄具版 SVD 或 PKM 卡片时为 1000，仍视为 800 档
+	if cost_v == null or (int(cost_v) != PKM_800_COST and int(cost_v) != PKM_PRICE):
 		return
 	_seen_pair[3] = pair
 	if _seen_police.has(3) and is_same(_seen_police[3], pol):
@@ -1053,17 +1072,41 @@ func _poll_host_roll_800(gm) -> void:
 	if p_id == "" or p_id == PKM_ID:
 		return
 	if randf() >= PKM_800_CHANCE:
+		# 本回合警方不是 PKM：若本端卡片残留上一回合 PKM / 1P78 的 1000P，恢复为基础价 800P
+		# （买菜单面板关闭时 SpSvd1p78 不会扫描卡片，这里兜底）
+		if _local_team_index() == 1:
+			_ensure_base_price(l4)
 		print("[SpPkm] 800 kit refresh: police stays %s" % p_id)
 		return
-	var pkm_lo := _build_police_pkm_loadout(pol)
+	var pkm_lo := _build_pkm_loadout(pol)
 	(pair as Array)[1] = pkm_lo
 	(los as Dictionary)[3] = pair
 	_seen_police[3] = pkm_lo
 	var col := _listing_color(l4)
 	print("[SpPkm] 800 kit refresh: police rolled PKM (was %s)" % p_id)
-	_net.call("send", -1, self, "RPC_sp_pkm_800_state", [3, pkm_lo, PKM_KIT_NAME, PKM_KIT_DESC, col])
+	_net.call("send", -1, self, "RPC_sp_pkm_state", [3, pkm_lo, PKM_KIT_NAME, PKM_KIT_DESC, col, 1])
 	if _local_team_index() == 1:
 		_apply_pkm_card(3, pkm_lo, PKM_KIT_NAME, PKM_KIT_DESC, col)
+
+
+## 匪方 800 档（v0.2.1）：由 SpPsg1 掷骰（HK PSG-1 / PKM / RPD 各约 1/3），命中 PKM 时调用。
+## base_lo 为本次匪方 800 原始套装，pair 为 [匪方, 警方] 数组。
+func sp_bandit_apply_800(gm, slot: int, pair, base_lo: Dictionary) -> void:
+	var pkm_lo := _build_pkm_loadout(base_lo)
+	if pair is Array and (pair as Array).size() >= 2:
+		(pair as Array)[0] = pkm_lo
+	var los = gm.get("loadouts")
+	if los != null and los is Dictionary:
+		(los as Dictionary)[slot] = pair
+	var col := _listing_color(_listing_slot(slot))
+	var net := _net
+	if net == null or not is_instance_valid(net):
+		net = get_node_or_null("/root/Network")
+		_net = net
+	if net != null:
+		net.call("send", -1, self, "RPC_sp_pkm_state", [slot, pkm_lo, PKM_KIT_NAME, PKM_KIT_DESC, col, 0])
+	if _local_team_index() == 0:
+		_apply_pkm_card(slot, pkm_lo, PKM_KIT_NAME, PKM_KIT_DESC, col)
 
 
 # ====================================================================================================
@@ -1096,16 +1139,36 @@ func _free_side_local(side: int) -> bool:
 	return side < 0 or _local_team_index() == side
 
 
-func RPC_sp_pkm_free_state(remote_id: int, slot: int, loadout: Dictionary, kit_name: String, kit_desc: String, kit_color: Color, side: int) -> void:
+## 统一状态广播（v0.2.1）：side = 0 匪方 / 1 警方；slot 3 且为 800 档卡片时走 _apply_pkm_card（1000P），其余走免费卡 _apply_pkm_listing
+func RPC_sp_pkm_state(remote_id: int, slot: int, loadout: Dictionary, kit_name: String, kit_desc: String, kit_color: Color, side: int) -> void:
 	var net := _net
 	if net == null or not is_instance_valid(net):
 		net = get_node_or_null("/root/Network")
+		_net = net
 	if net == null:
 		return
 	if not bool(net.call("is_member_host", remote_id)):
 		return
 	if not _free_side_local(side):
 		return
+	# 同步本端的 loadouts 副本（客户端保持与主机一致；主机本地广播为幂等）
+	if side >= 0 and side <= 1:
+		var gm = _cur_gm()
+		if gm != null:
+			var los = gm.get("loadouts")
+			if los != null and los is Dictionary and (los as Dictionary).has(slot):
+				var pr = (los as Dictionary)[slot]
+				if pr is Array and (pr as Array).size() >= 2:
+					(pr as Array)[side] = loadout
+					(los as Dictionary)[slot] = pr
+		if side == 1:
+			_seen_police[slot] = loadout
+	if slot == 3:
+		var l4 = _listing_800()
+		var cv = l4.get("cost") if l4 != null else null
+		if cv != null and (int(cv) == PKM_800_COST or int(cv) == PKM_PRICE):
+			_apply_pkm_card(slot, loadout, kit_name, kit_desc, kit_color)
+			return
 	_apply_pkm_listing(slot, loadout, kit_name, kit_desc, kit_color)
 
 
@@ -1159,36 +1222,58 @@ func _poll_host_roll_free(gm) -> void:
 			continue
 		if randf() >= PKM_800_CHANCE:
 			continue
-		var pkm_lo := _build_police_pkm_loadout(pol)
+		var pkm_lo := _build_pkm_loadout(pol)
 		(pair as Array)[1] = pkm_lo
 		(los as Dictionary)[s] = pair
 		_seen_police[s] = pkm_lo
 		var col := _listing_color(_listing_slot(s))
-		_net.call("send", -1, self, "RPC_sp_pkm_free_state", [s, pkm_lo, PKM_KIT_NAME, PKM_KIT_DESC, col, 1])
+		_net.call("send", -1, self, "RPC_sp_pkm_state", [s, pkm_lo, PKM_KIT_NAME, PKM_KIT_DESC, col, 1])
 		if _free_side_local(1):
 			_apply_pkm_listing(s, pkm_lo, PKM_KIT_NAME, PKM_KIT_DESC, col)
 
 
-# 竞技场（全员匪方）：由 SpPsg1 的空投掷骰命中「机枪手」时调用；side=0（全员匪方）广播
-func sp_arena_apply_slot(gm, slot: int, pair, base_lo: Dictionary) -> void:
-	var pkm_lo := _build_police_pkm_loadout(base_lo)
-	(pair as Array)[0] = pkm_lo
-	(pair as Array)[1] = pkm_lo
+## 免费卡（团队死斗 / 人质练习 / 竞技场）：把 slot 的指定阵营侧换成 PKM 套装并广播（side=0 匪方 / 1 警方）。
+## v0.2.1 起 PKM 警匪双方刷新：匪方免费卡由 SpPsg1 掷骰命中 PKM 时以 side=0 调用本函数。
+func sp_free_apply_slot(gm, slot: int, pair, side: int, base_lo: Dictionary) -> void:
+	var pkm_lo := _build_pkm_loadout(base_lo)
+	if pair is Array and (pair as Array).size() >= 2:
+		(pair as Array)[side] = pkm_lo
 	var los = gm.get("loadouts")
 	if los != null and los is Dictionary:
 		(los as Dictionary)[slot] = pair
-	_seen_police[slot] = pkm_lo
+	if side == 1:
+		_seen_police[slot] = pkm_lo
 	var col := _listing_color(_listing_slot(slot))
 	var net := _net
 	if net == null or not is_instance_valid(net):
 		net = get_node_or_null("/root/Network")
 		_net = net
 	if net != null:
-		net.call("send", -1, self, "RPC_sp_pkm_free_state", [slot, pkm_lo, PKM_KIT_NAME, PKM_KIT_DESC, col, 0])
+		net.call("send", -1, self, "RPC_sp_pkm_state", [slot, pkm_lo, PKM_KIT_NAME, PKM_KIT_DESC, col, side])
+	if _free_side_local(side):
+		_apply_pkm_listing(slot, pkm_lo, PKM_KIT_NAME, PKM_KIT_DESC, col)
+
+
+# 竞技场（全员匪方）：由 SpPsg1 的统一掷骰命中「机枪手」时调用；side=0（全员匪方）广播
+func sp_arena_apply_slot(gm, slot: int, pair, base_lo: Dictionary) -> void:
+	var pkm_lo := _build_pkm_loadout(base_lo)
+	(pair as Array)[0] = pkm_lo
+	(pair as Array)[1] = pkm_lo
+	var los = gm.get("loadouts")
+	if los != null and los is Dictionary:
+		(los as Dictionary)[slot] = pair
+	var col := _listing_color(_listing_slot(slot))
+	var net := _net
+	if net == null or not is_instance_valid(net):
+		net = get_node_or_null("/root/Network")
+		_net = net
+	if net != null:
+		net.call("send", -1, self, "RPC_sp_pkm_state", [slot, pkm_lo, PKM_KIT_NAME, PKM_KIT_DESC, col, 0])
 	if _free_side_local(0):
 		_apply_pkm_listing(slot, pkm_lo, PKM_KIT_NAME, PKM_KIT_DESC, col)
 
 
+## 800 档 PKM 卡片（slot 3）：写入卡片并把售价设为 PKM_PRICE（1000P；原版 RPC_select_kit 按 cost 扣费）
 func _apply_pkm_card(slot: int, loadout: Dictionary, kit_name: String, kit_desc: String, kit_color: Color) -> void:
 	if slot != 3:
 		return
@@ -1196,25 +1281,29 @@ func _apply_pkm_card(slot: int, loadout: Dictionary, kit_name: String, kit_desc:
 	if l == null:
 		return
 	var cost_v = l.get("cost")
-	if cost_v == null or (int(cost_v) != PKM_800_COST and int(cost_v) != 1000):
+	if cost_v == null or (int(cost_v) != PKM_800_COST and int(cost_v) != PKM_PRICE):
 		return
 	l.call("load_kit", loadout, kit_name, kit_desc, kit_color)
-	if cost_v != null and int(cost_v) == 1000:
-		l.set("cost", PKM_800_COST)
-		var pl = l.get_node_or_null("bg/price_banner/price_label")
-		if pl != null and pl is Label:
-			(pl as Label).text = "%sP" % PKM_800_COST
+	_set_card_cost(l, PKM_PRICE)
 
 
-func RPC_sp_pkm_800_state(remote_id: int, slot: int, loadout: Dictionary, kit_name: String, kit_desc: String, kit_color: Color) -> void:
-	var net := get_node_or_null("/root/Network")
-	if net == null:
+## 设置卡片价格与显示文本（kit_listing 的 cost 变量 + price_label）
+func _set_card_cost(l, price: int) -> void:
+	if l == null or not is_instance_valid(l):
 		return
-	if not bool(net.call("is_member_host", remote_id)):
+	l.set("cost", price)
+	var pl = l.get_node_or_null("bg/price_banner/price_label")
+	if pl != null and pl is Label:
+		(pl as Label).text = "%sP" % price
+
+
+## 800 档非 PKM 卡片售价复位为 800P（上一回合若是 PKM 或 1P78 版 SVD，卡片 cost 会残留 1000）
+func _ensure_base_price(l) -> void:
+	if l == null or not is_instance_valid(l):
 		return
-	if _local_team_index() != 1:
-		return
-	_apply_pkm_card(slot, loadout, kit_name, kit_desc, kit_color)
+	var cost_v = l.get("cost")
+	if cost_v != null and int(cost_v) == PKM_PRICE:
+		_set_card_cost(l, PKM_800_COST)
 
 
 func _local_team() -> int:

@@ -89,6 +89,8 @@ const PSG1_800_COST := 800
 const PSG1_800_CHANCE := 1.0 / 3.0
 ## v1.5.0：匪方 800 档不再出现 SVD —— 奖池固定为 RPD(bubenka) / HK PSG-1 各 1/2
 const PSG1_800_ROLL_CHANCE := 0.5
+## v0.2.1：与 SpPkm 共存时 PKM 改为警匪双方刷新 —— 匪方 800 奖池 = HK PSG-1 / PKM / RPD(bubenka) 三选一，各约 1/3
+const BANDIT_800_STEP := 1.0 / 3.0
 const RPD_ID := "bubenka"
 const RPD_MAG_ID := "magazine_bubenka"
 const RPD_KIT_MAGS := 2
@@ -680,9 +682,10 @@ func _process(_delta: float) -> void:
 # ====================================================================================================
 # 购买界面：800P 档（kit_listing4，cost=800）匪方侧「纯随机刷新」
 #   - 原版 800 档匪方奖池为 special_commander(bubenka+tt) / special_sniper(svds+tt)，各 1/2；
-#   - 主机在每次 800 档刷新（gamemode.loadouts[3][0] 被重新赋值）时以 PSG1_800_CHANCE 概率把匪方侧换成
-#     HK PSG-1 套装（职业名「冷枪手」：主武器 psg1、3 个 magazine_psg1，副武器/其弹药/道具沿用本次原套装），
-#     三套各约 1/3；仅匪方侧、仅 800 档生效；警方侧与其他档位完全不变；不提供任何手动切换。
+#   - 主机在每次 800 档刷新（gamemode.loadouts[3][0] 被重新赋值）时对匪方侧掷骰：
+#       v0.2.1 起（与 SpPkm 共存）：HK PSG-1（「冷枪手」）/ PKM（「机枪手」，回调 SpPkm.sp_bandit_apply_800）/ RPD(bubenka) 各约 1/3；
+#       单独安装（无 SpPkm）：HK PSG-1 / RPD 各约 1/2；
+#     仅匪方侧、仅 800 档生效；警方侧与其他档位完全不变；不提供任何手动切换。
 # ====================================================================================================
 func _cur_gm():
 	if _gm != null and is_instance_valid(_gm):
@@ -831,15 +834,30 @@ func _poll_host_roll_800(gm) -> void:
 	var b_id := ""
 	if ban.has(0) and ban[0] is Array and (ban[0] as Array).size() > 0:
 		b_id = String((ban[0] as Array)[0])
-	if b_id == "" or b_id == PSG1_ID:
+	if b_id == "" or b_id == PSG1_ID or b_id == "pkm":
 		return
 	# v1.5.0：匪方 800 奖池 = RPD(bubenka) / HK PSG-1 各 1/2（不再出现 SVD）
-	var want_psg := randf() < PSG1_800_ROLL_CHANCE
+	# v0.2.1：PKM 改为警匪双方刷新 —— 与 SpPkm 共存时匪方奖池 = HK PSG-1 / PKM / RPD(bubenka) 三选一，各约 1/3
+	var pkm_node = get_node_or_null("/root/SpPkm")
+	var pkm_ok: bool = pkm_node != null and pkm_node.has_method("sp_bandit_apply_800")
+	var want_psg := false
+	var want_pkm := false
+	if pkm_ok:
+		var roll := randf()
+		want_psg = roll < BANDIT_800_STEP
+		want_pkm = (not want_psg) and roll < 2.0 * BANDIT_800_STEP
+	else:
+		want_psg = randf() < PSG1_800_ROLL_CHANCE
 	var final_lo: Dictionary
 	var kname: String
 	var kdesc: String
 	var col: Color
 	var log_was := b_id
+	if want_pkm:
+		pkm_node.call("sp_bandit_apply_800", gm, 3, pair, ban)
+		_seen_bandit[3] = (pair as Array)[0]
+		print("[SpPsg1] 800 kit refresh: bandit rolled PKM (was %s)" % log_was)
+		return
 	if want_psg:
 		final_lo = _build_bandit_psg1_loadout(ban)
 		kname = PSG1_KIT_NAME
@@ -847,6 +865,9 @@ func _poll_host_roll_800(gm) -> void:
 		col = _listing_color(l4)
 	else:
 		if b_id == RPD_ID:
+			# v0.2.1：上一回合匪方卡片若是 PKM（1000P），游戏换回 RPD 卡片时 cost 不会自己复位 —— 本端是匪方就恢复 800P
+			if _local_team_index() == 0:
+				_ensure_base_price(l4)
 			print("[SpPsg1] 800 kit refresh: bandit stays RPD (bubenka)")
 			return
 		# 原版 special_sniper(svds) 等 → 换成 RPD(bubenka) 套装
@@ -870,8 +891,8 @@ func _poll_host_roll_800(gm) -> void:
 # ====================================================================================================
 # 免费刷新模式适配：团队死斗 / 人质练习（双阵营）/ 竞技场（全员匪方）
 #   - 每回合开局 initialize_kits 随机生成 4 张 0 元卡并替换 loadouts[slot] 引用 → 这里检测到新引用就掷骰
-#   - 概率与原 800 档一致：每张卡各自 1/3 出「冷枪手」（匪方侧；竞技场全员匪方）
-#   - 竞技场的「机枪手(PKM)」也由这里统一掷骰（1/3），命中后回调 SpPkm.sp_arena_apply_slot 生成并广播
+#   - 匪方侧每张卡：约 1/3「冷枪手」（HK PSG-1）/ 约 1/3「机枪手」（PKM，v0.2.1 起）/ 约 1/3 原版卡
+#   - 竞技场（全员匪方）：由这里统一四路掷骰 —— PSG-1 / PKM / KS-23 / 原版 各约 1/4
 # ====================================================================================================
 func _gm_kind() -> String:
 	var gm = _cur_gm()
@@ -940,11 +961,14 @@ func _other_slot_primary(los, slot: int, side: int, id: String) -> bool:
 	return false
 
 
-# 团队死斗 / 人质练习：匪方侧每张卡 1/3 概率变成「冷枪手」（警方侧由 SpPkm 掷「机枪手」）
+# 团队死斗 / 人质练习：匪方侧每张卡约 1/3「冷枪手」/ 1/3「机枪手(PKM)」/ 1/3 保持原样
+# （警方侧由 SpPkm 掷「机枪手」、SpKs23 掷「KS-23 霰弹枪手」；v0.2.1 起 PKM 警匪双方刷新）
 func _poll_host_roll_free(gm) -> void:
 	var los = _free_host_ready(gm)
 	if los == null:
 		return
+	var pkm_node = get_node_or_null("/root/SpPkm")
+	var pkm_ok: bool = pkm_node != null and pkm_node.has_method("sp_free_apply_slot")
 	for s in 4:
 		var pair = (los as Dictionary).get(s)
 		if not (pair is Array) or (pair as Array).size() < 2:
@@ -958,21 +982,26 @@ func _poll_host_roll_free(gm) -> void:
 		var b_id := ""
 		if ban.has(0) and ban[0] is Array and (ban[0] as Array).size() > 0:
 			b_id = String((ban[0] as Array)[0])
-		if b_id == "" or b_id == PSG1_ID or b_id == "svds_1p78":
+		if b_id == "" or b_id == PSG1_ID or b_id == "svds_1p78" or b_id == "pkm":
 			continue
-		# v1.7.0：同一次刷新里 HK PSG-1 最多占 1 张卡（避免多张 PSG-1 挤掉原版卡）
-		if _other_slot_primary(los, s, 0, PSG1_ID):
-			continue
-		if randf() >= PSG1_800_CHANCE:
-			continue
-		var psg_lo := _build_bandit_psg1_loadout(ban)
-		(pair as Array)[0] = psg_lo
-		(los as Dictionary)[s] = pair
-		_seen_bandit[s] = psg_lo
-		var col := _listing_color(_listing_slot(s))
-		_net.call("send", -1, self, "RPC_sp_psg1_free_state", [s, psg_lo, PSG1_KIT_NAME, PSG1_KIT_DESC, col, 0])
-		if _free_side_local(0):
-			_apply_psg1_listing(s, psg_lo, PSG1_KIT_NAME, PSG1_KIT_DESC, col)
+		# v1.7.0：同一次刷新里每种模组武器最多占 1 张卡（避免多张模组卡挤掉原版卡）
+		var r := randf()
+		if r < PSG1_800_CHANCE:
+			if _other_slot_primary(los, s, 0, PSG1_ID):
+				continue
+			var psg_lo := _build_bandit_psg1_loadout(ban)
+			(pair as Array)[0] = psg_lo
+			(los as Dictionary)[s] = pair
+			_seen_bandit[s] = psg_lo
+			var col := _listing_color(_listing_slot(s))
+			_net.call("send", -1, self, "RPC_sp_psg1_free_state", [s, psg_lo, PSG1_KIT_NAME, PSG1_KIT_DESC, col, 0])
+			if _free_side_local(0):
+				_apply_psg1_listing(s, psg_lo, PSG1_KIT_NAME, PSG1_KIT_DESC, col)
+		elif r < 2.0 * PSG1_800_CHANCE and pkm_ok:
+			if _other_slot_primary(los, s, 0, "pkm"):
+				continue
+			pkm_node.call("sp_free_apply_slot", gm, s, pair, 0, ban)
+			_seen_bandit[s] = (pair as Array)[0]
 
 
 # 竞技场（全员匪方、卡免费、4 张卡每回合随机）：每张卡 1/3「冷枪手」/ 1/3「机枪手(PKM)」/ 1/3 保持原样
@@ -1040,6 +1069,14 @@ func _apply_psg1_card(slot: int, loadout: Dictionary, kit_name: String, kit_desc
 	if cost_v == null or (int(cost_v) != PSG1_800_COST and int(cost_v) != 1000):
 		return
 	l.call("load_kit", loadout, kit_name, kit_desc, kit_color)
+	_ensure_base_price(l)
+
+
+## 800 档非 PKM / 非 1P78 卡片售价复位为 800P（上一回合若是 PKM 或 1P78 版 SVD，卡片 cost 会残留 1000）
+func _ensure_base_price(l) -> void:
+	if l == null or not is_instance_valid(l):
+		return
+	var cost_v = l.get("cost")
 	if cost_v != null and int(cost_v) == 1000:
 		l.set("cost", PSG1_800_COST)
 		var pl = l.get_node_or_null("bg/price_banner/price_label")
