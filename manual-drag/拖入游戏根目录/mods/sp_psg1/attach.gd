@@ -15,6 +15,7 @@ extends Node
 ##      分划板为 Mil-Dot（黑线 + 密位点，见 psg1_reticle.png）
 ##   4. 购买界面：800P 档（人质模式最高档）匪方侧纯随机刷新 —— 主机每次刷新时按 1/3 概率把匪方侧换成
 ##      HK PSG-1 套装（职业名「冷枪手」），并广播给匪方客户端；不提供手动切换，警方侧与其他档位不变
+##      （v0.2.2：适配游戏 1.0.7 —— 1.0.7 的套牌改动只在警方 800 档新增 RPK，匪方 800 档奖池未变，本脚本逻辑照常）
 
 const GUN_GLB := "res://mods/sp_psg1/psg1_gun.glb"
 const BOLT_GLB := "res://mods/sp_psg1/psg1_bolt.glb"

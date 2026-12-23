@@ -12,13 +12,15 @@ extends Node
 ##   2. 新物品的网格换成用户提供的低模 PKM（pkm.glb 枪身 + pkm_cover.glb 机匣盖 + pkm_mag.glb 弹链盒）
 ##   3. 机匣盖：pkm_cover.glb 单独挂在枪身网格下，随 anim_slide_manager 的 parameters/cover/blend_position
 ##      绕前端铰链翻开（与 RPD 的 is_cover_raised / RPC_toggle_cover / 换弹流程一致）
-##   4. 购买界面（v0.2.1 起警匪双方刷新）：
-##      - 人质模式 800P 档（kit_listing4）：警方侧维持 PKM / SVD（可切 1P78）/ Groza 各约 1/3；
+##   4. 购买界面（v0.2.1 起警匪双方刷新，v0.2.2 适配游戏 1.0.7）：
+##      - 人质模式 800P 档（kit_listing4）：警方侧由本脚本掷骰，PKM 约 1/3，其余保留原版 800 档结果
+##        （1.0.6：Groza / SVD 各约 1/2；1.0.7：COMMANDER 套装随机出 Groza 或 RPK，SVD 单独一套 —— 最终约
+##        PKM 1/3、SVD 1/3、Groza 1/6、RPK 1/6）；SVD 可切 1P78 瞄具版；
 ##        匪方侧由 SpPsg1 统一掷骰，奖池为 HK PSG-1 / PKM / RPD 各约 1/3，命中 PKM 时回调本脚本 sp_bandit_apply_800；
 ##      - 团队死斗 / 人质练习免费卡：警方侧 PKM 约 1/3（其余与 KS-23 平分），匪方侧 PKM 约 1/3（其余与 PSG-1 平分）；
 ##      - 竞技场：由 SpPsg1 统一四路掷骰（PSG-1 / PKM / KS-23 / 原版 各约 1/4）；
 ##      - 卡片售价：800 档 PKM 卡片显示 1000P（cost=1000，原版 RPC_select_kit 按 cost 扣费）；免费卡保持免费
-##   5. 数值（v0.2.1）：单发伤害 = 原 PKM 实际伤害 × 1.35（武器 bullet_damage_multiplier = 1.35，
+##   5. 数值（v0.2.2）：单发伤害 = 原 PKM 实际伤害 × 1.45（武器 bullet_damage_multiplier = 1.45，
 ##      由 ks23_bullet.gd 在子弹侧生效——原版 bullet.trigger() 不写回该倍率）；枪重 mass = 7.5 kg
 
 const GUN_GLB := "res://mods/sp_pkm/pkm.glb"
@@ -47,11 +49,11 @@ const MAG_DESC := "PKM 通用机枪的 100 发弹链盒。"
 ## 后坐力：RPD 原值 8.0，PKM 更小（用户要求「后坐力改小一点」）
 const RECOIL_SCALE := 0.6
 
-## 单发伤害（v0.2.1）：原版 bullet.trigger() 不写回 new_damage_multiplier（武器上的 bullet_damage_multiplier 实际不生效，
+## 单发伤害（v0.2.2）：原版 bullet.trigger() 不写回 new_damage_multiplier（武器上的 bullet_damage_multiplier 实际不生效，
 ## 原版 RPD 的 1.2 也从未参与结算），所以 PKM 原先的实际单发伤害 = RPD 同款弹道（等效倍率 1.0）。
-## 现在把武器倍率设为 1.35 并由 ks23_bullet.gd 落到 PKM 子弹上：实际单发伤害 = 原伤害 × 1.35。
-const DAMAGE_SCALE := 1.35
-## 枪重（v0.2.1）：物品重量 / 离手物理质量 7.5 kg；持握物理质量沿用原版 RPD 的 carry_mass（3.0 kg，重武器上限，避免握持抖动）
+## 现在把武器倍率设为 1.45 并由 ks23_bullet.gd 落到 PKM 子弹上：实际单发伤害 = 原伤害 × 1.45。
+const DAMAGE_SCALE := 1.45
+## 枪重（v0.2.1 起）：物品重量 / 离手物理质量 7.5 kg；持握物理质量沿用原版 RPD 的 carry_mass（3.0 kg，重武器上限，避免握持抖动）
 const PKM_MASS := 7.5
 
 ## 第一人称持枪姿势：不瞄准时（站立不动 / 走路 / 奔跑）统一采用原版 RPD 的 holding_offset (0.02,-0.27,0.2)，
@@ -129,7 +131,7 @@ const PKM_800_CHANCE := 1.0 / 3.0
 const PKM_KIT_NAME := "机枪手"
 const PKM_KIT_DESC := "以 PKM 通用机枪为主武器的重火力压制套装。"
 const PKM_KIT_MAGS := 2
-const MOD_VERSION := "0.1.1"
+const MOD_VERSION := "0.1.2"
 
 var _gun_mesh: ArrayMesh = null
 var _cover_mesh: ArrayMesh = null
@@ -461,7 +463,7 @@ func _register_weapon(d: Dictionary) -> void:
 		ip.set("title", PKM_NAME)   # 地上/桌面物品标签显示 PKM（原场景里写死为 RPD）
 	inst.set("recoil", float(inst.get("recoil")) * RECOIL_SCALE)
 	var new_recoil := float(inst.get("recoil"))
-	# 单发伤害 ×1.35（实际结算倍率；原版 RPD 场景里的 1.2 从未生效，见 DAMAGE_SCALE 注释）
+	# 单发伤害 ×1.45（实际结算倍率；原版 RPD 场景里的 1.2 从未生效，见 DAMAGE_SCALE 注释）
 	inst.set("bullet_damage_multiplier", DAMAGE_SCALE)
 	# 枪重 7.5 kg（物品重量 / 离手物理质量；carry_mass 保持 RPD 原值 3.0）
 	inst.set("mass", PKM_MASS)
@@ -947,9 +949,11 @@ func _reset_belt_bones(skel: Skeleton3D) -> void:
 
 # ====================================================================================================
 # 购买界面：800P 档（kit_listing4，cost=800）警方侧「纯随机刷新」
-#   - 原版 800 档警方奖池为 special_commander(groza) / special_sniper(svds)，各 1/2；
+#   - 原版 800 档警方奖池：1.0.6 为 special_commander(groza) / special_sniper(svds) 各 1/2；
+#     1.0.7 起 special_commander 主武器随机 groza 或 rpk（新武器 RPK），special_sniper(svds) 不变；
 #   - 主机在每次 800 档刷新（gamemode.loadouts[3][1] 被重新赋值）时以 PKM_800_CHANCE 概率把警方侧换成
-#     PKM 套装（主武器 pkm、2 个 magazine_pkm，其余副武器/弹药/道具沿用本次原套装），三套各约 1/3；
+#     PKM 套装（主武器 pkm、2 个 magazine_pkm，其余副武器/弹药/道具沿用本次原套装）；rpk 与原版其它结果同等对待
+#     （未被替换时保持 rpk，卡片价格复位 800P），三套各约 1/3；
 #   - 仅警方侧、仅 800 档生效；匪帮侧与其他档位完全不变；不提供任何手动切换。
 # ====================================================================================================
 func _cur_gm():
@@ -1072,7 +1076,7 @@ func _poll_host_roll_800(gm) -> void:
 	if p_id == "" or p_id == PKM_ID:
 		return
 	if randf() >= PKM_800_CHANCE:
-		# 本回合警方不是 PKM：若本端卡片残留上一回合 PKM / 1P78 的 1000P，恢复为基础价 800P
+		# 本回合警方不是 PKM（含 1.0.7 新增的 rpk）：若本端卡片残留上一回合 PKM / 1P78 的 1000P，恢复为基础价 800P
 		# （买菜单面板关闭时 SpSvd1p78 不会扫描卡片，这里兜底）
 		if _local_team_index() == 1:
 			_ensure_base_price(l4)

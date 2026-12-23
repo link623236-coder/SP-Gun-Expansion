@@ -696,7 +696,8 @@ func _on_card_loaded(slot: int, l) -> void:
 	var scoped_now := bool(info.get("scoped", false))
 	_slot_scoped[slot] = scoped_now
 	# 价格维护：1P78 状态保留基础价 800；非 1P78 状态若上一回合残留 1000 则恢复为基础价
-	# （v0.2.1：PKM 卡片售价同为 1000P，由 SpPkm 维护，这里识别到 PKM 卡片时只记基础价、不动它的 1000P）
+	# （v0.2.1：PKM 卡片售价同为 1000P，由 SpPkm 维护，这里识别到 PKM 卡片时只记基础价、不动它的 1000P；
+	#  v0.2.2：1.0.7 警方 800 档新增原版 RPK 卡片（id rpk），非狙击手卡，走下面的通用复位分支恢复 800P）
 	var raw_cost := int(l.get("cost")) if (l != null and l.get("cost") != null) else 0
 	if scoped_now:
 		if raw_cost == SCOPED_PRICE:

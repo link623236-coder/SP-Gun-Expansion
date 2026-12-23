@@ -27,7 +27,7 @@ func _ready() -> void:
 ## 原版 bullet.gd 的 trigger() 接收 new_damage_multiplier 但未写回成员（运行时 bullet.damage_multiplier 始终是 1.0），
 ## 导致武器的 bullet_damage_multiplier 不生效。本脚本是模组统一挂到子弹上的子类，按武器把倍率落到子弹上：
 ##   · KS-23 低致命弹（TRAUMATIC）：按传入倍率覆盖（0.08），默认鹿弹保持游戏原本行为（1.0）；
-##   · PKM（v0.2.1）：按传入倍率覆盖（1.35），使「单发伤害 = 原伤害 × 1.35」真正生效；
+##   · PKM（v0.2.2）：按传入倍率覆盖（1.45），使「单发伤害 = 原伤害 × 1.45」真正生效；
 ##   · 其余武器：1.0（同时复位对象池复用子弹上一发的残留值）。
 func trigger(new_type: int, new_position: Vector3, new_velocity: Vector3, new_damage_multiplier: float, new_owner_player, new_owner_item):
 	super.trigger(new_type, new_position, new_velocity, new_damage_multiplier, new_owner_player, new_owner_item)

@@ -1,7 +1,7 @@
 {
- "version": "0.2.1",
- "asset_url": "https://github.com/link623236-coder/SP-Gun-Expansion/releases/download/v0.2.1/SPGunExpansion_AllInOne_v0.2.1.zip",
- "drag_url": "https://github.com/link623236-coder/SP-Gun-Expansion/releases/download/v0.2.1/SPGunExpansion_DragEdition_v0.2.1.zip",
- "notes": "SP枪械扩展 v0.2.1：PKM 改为警匪双方刷新；单发伤害 ×1.35、全枪重 7.5 kg、售价 1000P；描述文本润色；新增免脚本手动安装版",
- "zip_md5": "1cd5ee4db962492d0e196568475a7b01"
+ "version": "0.2.2",
+ "asset_url": "https://github.com/link623236-coder/SP-Gun-Expansion/releases/download/v0.2.2/SPGunExpansion_AllInOne_v0.2.2.zip",
+ "drag_url": "https://github.com/link623236-coder/SP-Gun-Expansion/releases/download/v0.2.2/SPGunExpansion_DragEdition_v0.2.2.zip",
+ "notes": "SP枪械扩展 v0.2.2：适配游戏 1.0.7（新增原版 RPK / Saiga 共存，警方 800 档 RPK 卡片正常参与刷新）；PKM 单发伤害提升至 ×1.45；1.0.6 仍兼容",
+ "zip_md5": "0f3430a3e4836b637ad37551648b5f38"
 }
